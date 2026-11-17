@@ -1,0 +1,125 @@
+import type { LucideIcon } from 'lucide-react';
+
+export type DataCategoryId = 'cars' | 'realestate' | 'electronics' | 'guitars';
+export type CategoryId =
+  | DataCategoryId
+  | 'games'
+  | 'movies'
+  | 'clothing'
+  | 'jobs'
+  | 'universities'
+  | 'restaurants'
+  | 'travel';
+
+export type ViewId =
+  | 'home'
+  | 'search'
+  | 'compare'
+  | 'analytics'
+  | 'trends'
+  | 'recommendations'
+  | 'reviews'
+  | 'chat';
+
+export interface Sentiment {
+  positive: number;
+  neutral: number;
+  negative: number;
+}
+
+export interface Spec {
+  label: string;
+  value: string;
+}
+
+export interface Item {
+  id: string;
+  category: DataCategoryId;
+  title: string;
+  subtitle: string;
+  brand: string;
+  /** Qiymət AZN ilə. Kirayə elanlarında aylıq məbləğ. */
+  price: number;
+  priceUnit?: string;
+  city: string;
+  rating: number;
+  reviews: number;
+  /** AI etibarlılıq balı, 0–100 */
+  reliability: number;
+  /** Kateqoriyaya görə əsas göstərici: yanacaq sərfi, sahə, performans və ya keyfiyyət balı */
+  metric: number;
+  specs: Spec[];
+  tags: string[];
+  sentiment: Sentiment;
+  pros: string[];
+  cons: string[];
+  hue: number;
+  deal?: 'rent' | 'sale';
+  rooms?: number;
+}
+
+export interface CategoryMeta {
+  id: CategoryId;
+  name: string;
+  description: string;
+  icon: LucideIcon;
+  hasData: boolean;
+  niche?: boolean;
+  metricLabel: string;
+  metricUnit: string;
+  lowerIsBetter: boolean;
+  scatterTitle: string;
+}
+
+export interface Filters {
+  category: CategoryId | null;
+  maxPrice?: number;
+  minPrice?: number;
+  city?: string;
+  deal?: 'rent' | 'sale';
+  rooms?: number;
+  lowFuel?: boolean;
+  positive?: boolean;
+  cheapFirst?: boolean;
+  terms: string[];
+}
+
+export interface FilterChip {
+  key: string;
+  label: string;
+}
+
+export type QueryLang = 'az' | 'en' | 'ru';
+
+export interface ParsedQuery {
+  filters: Filters;
+  lang: QueryLang;
+  understood: boolean;
+}
+
+export interface ChatSource {
+  label: string;
+  count: number;
+}
+
+export interface ChatMessage {
+  id: number;
+  role: 'user' | 'assistant';
+  text: string;
+  items?: Item[];
+  deep?: boolean;
+  sources?: ChatSource[];
+  /** Cavabı kim yazıb: real AI modeli, yoxsa daxili qayda əsaslı mühərrik */
+  engine?: 'ai' | 'rules';
+}
+
+export interface Review {
+  id: string;
+  itemId: string;
+  author: string;
+  city: string;
+  rating: number;
+  tone: 'positive' | 'neutral' | 'negative';
+  text: string;
+  date: string;
+}

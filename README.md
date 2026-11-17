@@ -1,0 +1,148 @@
+# DataScope AI
+
+Təbii dildə axtarış, dərin araşdırma və çoxkateqoriyalı müqayisə platforması (demo SPA).
+*Axtar • Analiz et • Daha yaxşı qərar ver*
+
+Stack: **Vite + React 18 + TypeScript + Tailwind CSS 3 + Lucide React + Recharts**, baza və hesablar üçün **Supabase**
+
+## VS Code-da işə salmaq
+
+Tələb: [Node.js](https://nodejs.org) 18 və ya daha yeni versiya.
+
+1. Qovluğu VS Code-da açın: `File → Open Folder…` → `datascope-ai`
+2. Terminalı açın: `` Ctrl + ` ``
+3. Asılılıqları quraşdırın və serveri başladın:
+
+```bash
+npm install
+npm run dev
+```
+
+Brauzer avtomatik açılmasa, `http://localhost:5173` ünvanına keçin.
+
+| Əmr | Təsvir |
+| --- | --- |
+| `npm run dev` | İnkişaf serveri (hot reload) |
+| `npm run build` | `dist/` qovluğuna produksiya yığımı |
+| `npm run preview` | Yığılmış versiyaya lokal baxış |
+| `npm run typecheck` | TypeScript yoxlaması |
+
+Tövsiyə olunan VS Code əlavəsi: *Tailwind CSS IntelliSense*.
+
+## Layihə quruluşu
+
+```
+datascope-ai/
+├─ index.html
+├─ package.json, vite.config.ts, tsconfig.json
+├─ tailwind.config.js, postcss.config.js
+├─ public/favicon.svg
+├─ supabase/schema.sql, seed.sql  # baza sxemi və nümunə elanlar
+├─ supabase/functions/ai-chat/    # Gemini-yə müraciət edən Edge Function
+├─ scripts/import-listings.mjs    # rəsmi API-dən elan yükləmə
+└─ src/
+   ├─ main.tsx, App.tsx, index.css, types.ts
+   ├─ data/mockData.ts          # 46 elan: avtomobil, əmlak, noutbuk, gitara + trend və rəylər
+   ├─ lib/searchEngine.ts       # AZ/EN/RU sorğu təhlili, süzgəc, sıralama, söhbət cavabları
+   ├─ lib/format.ts
+   ├─ lib/supabase.ts, lib/api.ts  # canlı baza, hesablar, seçilmişlər
+   ├─ lib/aiClient.ts             # AI Söhbət → ai-chat funksiyası
+   ├─ components/               # Logo, Sidebar, Header, ItemCard, ItemArt, Cityscape, Widgets
+   └─ views/                    # HomeView, SearchView, ChatView, InsightsView
+```
+
+## Nələri yoxlamaq olar
+
+Axtarış sətrinə və ya AI Söhbətə yazın:
+
+- `30 000 AZN-dən ucuz avtomobillər`
+- `Bakıda 1000 AZN-ə qədər kirayə mənzil` (diakritikasız da işləyir: `bakida kiraye menzil`)
+- `Az yanacaq sərf edən hibrid avtomobillər`
+- `cheap laptop for students under 1200`
+- `надёжный седан до 25 000`
+- `guitars between 400 and 900`
+- Söhbətdə davam sualları: `Bu modellər arasında hansı daha etibarlıdır?`, `Ən ucuzu hansıdır?`, `Bunları müqayisə et`
+
+Sorğudan çıxarılan süzgəclər çip kimi görünür; çipi silmək nəticələri, müqayisə cədvəlini və qrafikləri dərhal yeniləyir.
+
+## Əsl versiya: real baza, hesablar və yayımlama
+
+`.env.local` doldurulmayana qədər sayt demo məlumatla işləyir. Aşağıdakı addımlardan sonra elanlar Supabase bazasından gəlir, istifadəçilər qeydiyyatdan keçir və seçilmişlər hesabda saxlanılır. Pulsuz planlar başlanğıc üçün kifayətdir.
+
+### 1. Supabase layihəsi (baza + hesablar)
+
+1. [supabase.com](https://supabase.com) saytında hesab açın və **New project** yaradın.
+2. **SQL Editor → New query**: `supabase/schema.sql` faylının məzmununu yapışdırıb **Run** basın.
+3. İstəyə görə `supabase/seed.sql` faylını da eyni qaydada işə salın. Bu, 46 nümunə (uydurma) elanı yükləyir ki, sayt dərhal dolu görünsün.
+4. **Project Settings → API** bölməsindən `Project URL` və `anon public` açarını götürün.
+5. Layihə qovluğunda `.env.example` faylının surətini `.env.local` adı ilə saxlayın və iki dəyəri yazın:
+
+```
+VITE_SUPABASE_URL=https://xxxx.supabase.co
+VITE_SUPABASE_ANON_KEY=eyJ...
+```
+
+6. `npm install`, sonra `npm run dev`. Sol aşağıda “Canlı baza” yazısı və yuxarıda **Daxil ol** düyməsi görünməlidir.
+
+Qeydiyyatda Supabase standart olaraq e-poçta təsdiq linki göndərir (**Authentication → Sign In / Providers → Email** bölməsində dəyişmək olar).
+
+### 2. Real elanların yüklənməsi (rəsmi API)
+
+Yalnız icazəniz olan mənbədən istifadə edin. Elan saytlarından icazəsiz məlumat yığmaq onların qaydalarını poza bilər.
+
+1. `.env.import.example` faylının surətini `.env.import` adı ilə saxlayın: Supabase `service_role` açarı, API ünvanı və API açarı.
+2. `scripts/import-listings.mjs` faylında `mapListing` funksiyasını API-nizin sahə adlarına uyğunlaşdırın (lazım gələrsə `extractList` funksiyasını da).
+3. İşə salın:
+
+```bash
+npm run import                # API-dən
+npm run import -- data.json   # və ya JSON faylından sınaq
+```
+
+4. Nümunə elanları silmək üçün SQL Editor-da: `delete from public.listings where source = 'demo';`
+
+`service_role` açarı gizlidir: onu `.env.local` faylına, brauzer koduna və ya GitHub-a yazmayın.
+
+Mənbədə reytinq, rəy və etibarlılıq balı yoxdursa, onları 0 saxlayın. Sayt bu halda “Hələ rəy yoxdur” göstərir və uydurma rəqəm çıxarmır.
+
+### 3. İnternetdə yayımlama (Vercel)
+
+1. Layihəni GitHub-a yükləyin (`.env.local` və `.env.import` `.gitignore`-dadır, yüklənmir).
+2. [vercel.com](https://vercel.com) → **Add New → Project** → GitHub repozitoriyasını seçin. Vite avtomatik tanınır.
+3. **Environment Variables** bölməsinə `VITE_SUPABASE_URL` və `VITE_SUPABASE_ANON_KEY` əlavə edin → **Deploy**.
+4. Supabase-də **Authentication → URL Configuration → Site URL** sahəsinə Vercel ünvanınızı yazın (təsdiq linkləri düzgün ünvana getsin).
+
+### 4. Real AI cavabları (Gemini, pulsuz səviyyə)
+
+AI Söhbət sualı və bazadan seçilmiş uyğun elanları `ai-chat` adlı Supabase Edge Function-a göndərir, o da Gemini API-dən cavab alır. Açar yalnız Supabase-də saxlanılır, brauzerə getmir. Model yalnız ona göndərilən elanlar əsasında cavab yazır.
+
+1. [aistudio.google.com](https://aistudio.google.com) saytında Google hesabı ilə daxil olun və **Get API key → Create API key** ilə açar yaradın.
+2. Supabase-də **Edge Functions → Secrets**: `GEMINI_API_KEY` adı ilə həmin açarı əlavə edin.
+3. **Edge Functions → Deploy a new function → Via Editor**:
+   - funksiyanın adını dəqiq `ai-chat` yazın;
+   - redaktordakı kodu silib `supabase/functions/ai-chat/index.ts` faylının məzmununu yapışdırın;
+   - **Deploy function** basın.
+4. Saytı yeniləyin və AI Söhbətdə sual verin. Cavabın altında “Cavabı AI modeli yazıb” yazılırsa, işləyir.
+
+Problem olarsa:
+
+- Cavabın altında “AI əlçatan olmadı” yazılırsa, Supabase-də **Edge Functions → ai-chat → Logs** bölməsinə baxın.
+- Loglarda `404` görünürsə, model adı dəyişib: [Gemini modellər siyahısından](https://ai.google.dev/gemini-api/docs/models) cari Flash modelinin adını götürüb `GEMINI_MODEL` adlı secret kimi əlavə edin (standart: `gemini-flash-latest`).
+- `429` pulsuz limitin dolduğunu göstərir; sayt bu halda avtomatik daxili mühərrikin cavabını göstərir.
+
+Bilməli olduqlarınız: pulsuz səviyyənin gündəlik limiti aşağıdır və Google onu dəyişə bilir; pulsuz səviyyədə göndərilən sorğular Google tərəfindən məhsulların təkmilləşdirilməsi üçün istifadə oluna bilər. Funksiyanı saytınızın açıq açarı olan hər kəs çağıra bilər, ona görə çox istifadəçili saytda limit tez dola bilər.
+
+### Hələ real olmayan hissələr
+
+- **Axtarış səhifəsi** (süzgəclər, sıralama, müqayisə) daxili qayda əsaslı mühərriklə işləyir; real AI yalnız AI Söhbətdə cavab mətnini yazır.
+- **Trendlər** və **Reylər** səhifələrindəki qiymət indeksi və rəy mətnləri nümunədir; bunlar üçün ayrıca real mənbə lazımdır.
+- **Pro plan** və ödəniş qoşulmayıb.
+
+## Qeydlər
+
+- Demo rejimdəki (və `seed.sql`-dəki) bütün elanlar, qiymətlər, reytinqlər və rəylər **nümayiş üçün uydurulmuş məlumatdır**; real bazar məlumatı deyil.
+- Supabase və Gemini qoşulmayana qədər "AI" hissəsi brauzerdə işləyən qayda əsaslı mühərrikdir (`src/lib/searchEngine.ts`), xarici API və ya açar tələb etmir.
+- Tam məlumat 4 kateqoriyada var. Digər kateqoriyalar (oyunlar, filmlər, geyim və s.) menyuda "Tezliklə" kimi göstərilir.
+- Şəkillər yerinə kateqoriyaya uyğun SVG illüstrasiyalar çəkilir, ona görə şəbəkədən şəkil yüklənmir. Yalnız Inter şrifti Google Fonts-dan gəlir (oflayn rejimdə sistem şrifti istifadə olunur).
+- Səsli axtarış Web Speech API ilə işləyir (Chrome, Edge).
+- Son axtarışlar `localStorage`-də saxlanılır; seçilmişlər hesaba daxil olanda bazada, əks halda `localStorage`-də.
