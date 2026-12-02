@@ -121,7 +121,7 @@ export const CATEGORIES: CategoryMeta[] = [
   },
   {
     id: 'guitars',
-    name: 'Elektrik Gitarlar',
+    name: 'Gitaralar',
     description: 'Başlanğıc və orta səviyyə gitarlar, səs və keyfiyyət müqayisəsi',
     icon: Guitar,
     hasData: true,
