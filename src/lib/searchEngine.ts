@@ -106,7 +106,7 @@ const TERM_ALIASES: [string, string][] = [
   ['jeep', 'suv'], ['cip', 'suv'], ['student', 'tələbə'], ['студент', 'tələbə'], ['gaming', 'oyun'], ['игров', 'oyun'],
   ['для игр', 'oyun'], ['office', 'ofis'], ['офис', 'ofis'], ['beginner', 'başlanğıc'], ['начина', 'başlanğıc'],
   ['новичк', 'başlanğıc'], ['фендер', 'fender'], ['ямаха', 'yamaha'], ['ибанез', 'ibanez'], ['эпифон', 'epiphone'],
-  ['strat', 'stratocaster'], ['tele', 'telecaster'], ['новостро', 'yeni tikili'], ['new build', 'yeni tikili'],
+  ['strat', 'stratocaster'], ['=tele', 'telecaster'], ['telecaster', 'telecaster'], ['новостро', 'yeni tikili'], ['new build', 'yeni tikili'],
   ['макбук', 'macbook'], ['леново', 'lenovo'], ['асус', 'asus'], ['центр', 'mərkəz'], ['center', 'mərkəz'],
   ['centre', 'mərkəz'], ['метро', 'metro'], ['metal', 'metal'], ['метал', 'metal'], ['рок', 'rok'], ['rock', 'rok'],
   ['premium', 'premium'], ['премиум', 'premium'], ['автомат', 'avtomat'], ['automatic', 'avtomat'],
@@ -117,6 +117,9 @@ function itemHaystack(item: Item): string {
 }
 
 const HAYSTACKS = new Map<string, string>();
+
+/** Bazadakı elanlarda keçən bütün sözlər: sorğudakı söz heç birində yoxdursa, belə elan yoxdur. */
+let CORPUS: string[] = [];
 
 const TITLE_STOP = new Set(['hybrid', 'standard', 'classic', 'player', 'modern', 'gaming', 'plus', 'vibe', 'legend', 'slim']);
 
@@ -144,7 +147,11 @@ export function rebuildIndex(): void {
   HAYSTACKS.clear();
   TERM_LABELS.clear();
   RANGES.clear();
+  const corpus = new Set<string>();
   for (const item of ITEMS) {
+    const text = [item.title, item.subtitle, item.brand, item.city, ...item.tags, ...item.specs.map((x) => `${x.label} ${x.value}`)].join(' ');
+    for (const w of tokenize(normalize(text))) if (w.length >= 3 && !/^\d+$/.test(w)) corpus.add(w);
+    for (const c of CATEGORIES) if (c.id === item.category) for (const w of tokenize(normalize(c.name))) corpus.add(w);
     HAYSTACKS.set(item.id, itemHaystack(item));
     for (const word of [item.brand, ...item.tags]) {
       const n = normalize(word);
@@ -167,6 +174,7 @@ export function rebuildIndex(): void {
     }
   }
   VOCAB = [...TERM_LABELS.keys()].sort((x, y) => y.length - x.length);
+  CORPUS = [...corpus];
 }
 
 rebuildIndex();
@@ -181,8 +189,9 @@ function extractTerms(norm: string, tokens: string[]): string[] {
     }
   }
   for (const [alias, term] of TERM_ALIASES) {
-    const a = normalize(alias);
-    const hit = a.includes(' ') ? norm.includes(a) : tokens.some((t) => t.startsWith(a) && (a.length >= 4 || t === a));
+    const exact = alias.startsWith('=');
+    const a = normalize(exact ? alias.slice(1) : alias);
+    const hit = a.includes(' ') ? norm.includes(a) : tokens.some((t) => (exact ? t === a : t.startsWith(a) && (a.length >= 4 || t === a)));
     if (hit) found.add(normalize(term));
   }
   // "stratocaster tipli" tapılıbsa "stratocaster" ayrıca lazım deyil
@@ -449,6 +458,65 @@ const sentence = (prefix: string, parts: (string | undefined)[], suffix = '.') =
 };
 
 /* ------------------------------------------------------------------ */
+/* Bazada olmayan şeylər: "Ferrari", "velosiped", "iPhone"...          */
+/* ------------------------------------------------------------------ */
+
+// Sorğuda tez-tez keçən, amma elanın özünü bildirməyən sözlər (qatlanmış yazılış; sonu "*" olan kök kimi yoxlanır)
+const FILLER = [
+  // AZ
+  'men', 'mene', 'menim', 'bize', 'biz', 'sen', 'siz', 'bir', 'iki', 'uc', 'bu', 'su', 'o', 've', 'ile', 'ucun', 'en', 'cox', 'daha', 'cox', 'az',
+  'yaxsi*', 'de', 'tap*', 'goster*', 'istey*', 'isteyir*', 'lazim*', 'var', 'varmi', 'mi', 'mu', 'hansi*', 'ne', 'nedir', 'olan', 'olsun', 'olar',
+  'qiymet*', 'deyer*', 'manat*', 'azn', 'man', 'qeder', 'kimi', 'arasi*', 'arasinda', 'aralig*', 'otaq*', 'sot', 'kv', 'yeni', 'kohne', 'islenmis',
+  'axtar*', 'almaq', 'alim', 'alaq', 'zehmet', 'olmasa', 'xahis', 'edirem', 'haqqinda', 'muqayis*', 'nece', 'il', 'ilin', 'model*', 'marka*',
+  'elan*', 'hara', 'harada', 'bilersen', 'bilirsen', 'ver*', 'budce*', 'et', 'edin', 'deyil*', 'elektrik', 'gun*', 'ayliq', 'gunluk',
+  'ede*', 'edir*', 'olan', 'olunan', 'isle*', 'yaxin*', 'uygun*', 'gore', 'sonra', 'evvel', 'amma', 'yalniz', 'hem', 'ya', 've ya',
+  'etibarli*', 'ucuz*', 'baha*', 'serfeli*', 'keyfiyyetli*', 'satil*', 'kiraye*', 'icare*', 'reytinq*', 'rey*', 'tovsiye*', 'secim*',
+  // EN
+  'i', 'me', 'my', 'a', 'an', 'the', 'for', 'with', 'in', 'of', 'to', 'and', 'or', 'want', 'need', 'find', 'show', 'best', 'good', 'top',
+  'cheap*', 'price*', 'under', 'up', 'some', 'any', 'look*', 'buy', 'new', 'used', 'which', 'what', 'is', 'are', 'there', 'please',
+  'listing*', 'year', 'around', 'about', 'than', 'less', 'more', 'most', 'recommend*', 'room*', 'bedroom*',
+  // RU
+  'я', 'мне', 'хоч*', 'нуж*', 'найд*', 'покаж*', 'для', 'с', 'в', 'на', 'и', 'или', 'до', 'от', 'лучш*', 'как*', 'есть', 'цен*',
+  'куп*', 'нов*', 'недорог*', 'дешев*', 'пожалуйста', 'объявл*', 'модел*', 'год*', 'рубл*', 'манат*', 'комнат*', 'самы*',
+];
+const FILLER_EXACT = new Set(FILLER.filter((w) => !w.endsWith('*')).map(normalize));
+const FILLER_STEMS = FILLER.filter((w) => w.endsWith('*')).map((w) => normalize(w.slice(0, -1)));
+
+const QUERY_MATCHERS = [
+  ...CATEGORY_MATCHERS.map((c) => c.match),
+  ...CITY_MATCHERS.map((c) => c.match),
+  RENT, SALE, LOW_FUEL, POSITIVE, CHEAP, MIN_WORDS, MAX_WORDS,
+];
+const ALIAS_STEMS = TERM_ALIASES.map(([a]) => normalize(a.replace(/^=/, ''))).filter((a) => !a.includes(' '));
+
+const SUFFIXES = ['larindan', 'lerinden', 'larin', 'lerin', 'lari', 'leri', 'lar', 'ler', 'dan', 'den', 'nan', 'nen', 'nin', 'nun', 'da', 'de', 'in', 'un', 'ya', 'ye', 'ni', 'nu', 'u', 'i', 'a', 'e'];
+
+/** Söz bazadakı hansısa elanda (şəkilçi ilə də) keçirmi? "gencede" → "gence", "noutbuklar" → "noutbuk" */
+function inCorpus(t: string): boolean {
+  return CORPUS.some((c) => c.startsWith(t) || (c.length >= 4 && t.startsWith(c)));
+}
+
+/** Sorğudakı, heç bir elanda və axtarış lüğətində olmayan mənalı sözlər (orijinal yazılışı ilə). */
+export function unknownWords(question: string): string[] {
+  const words = question.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const out: string[] = [];
+  for (const raw of words) {
+    const t = normalize(raw);
+    if (t.length < 3 || /\d/.test(t)) continue;
+    if (FILLER_EXACT.has(t) || FILLER_STEMS.some((s) => t.startsWith(s))) continue;
+    // "turu" → "tur", "bakida" → "baki": şəkilçisiz formaları da yoxlayırıq
+    const forms = [t, ...SUFFIXES.filter((x) => t.endsWith(x) && t.length - x.length >= 3).map((x) => t.slice(0, -x.length))];
+    if (forms.some((f) => QUERY_MATCHERS.some((m) => m(f, [f])))) continue;
+    if (forms.some((f) => ALIAS_STEMS.some((a) => f.startsWith(a) && (a.length >= 4 || f === a)))) continue;
+    if (forms.some(inCorpus)) continue;
+    out.push(raw);
+  }
+  return out;
+}
+
+const NOT_FOUND_TIP = 'Başqa sözlə yazmağı və ya yazılışı yoxlamağı sınayın.';
+
+/* ------------------------------------------------------------------ */
 /* Qısa söhbət: salam, sağ ol, necəsən...                              */
 /* ------------------------------------------------------------------ */
 
@@ -524,6 +592,15 @@ export function answerQuestion(
       items: [],
     };
   }
+  // Sorğuda bazada olmayan şey varsa (məs. "Ferrari"), oxşar elanlar göstərmək əvəzinə açıq deyirik
+  if (!followUp) {
+    const missing = unknownWords(question);
+    if (missing.length) {
+      const what = missing.map((w) => `“${w}”`).join(', ');
+      const inCat = cat && categoryCount(cat.id) > 0 ? ` “${cat.name}” kateqoriyasında isə ${categoryCount(cat.id)} elan var, onlara baxmaq üçün sadəcə “${cat.name.toLowerCase()}” yazın.` : '';
+      return { text: `Təəssüf ki, ${what} üzrə elan yoxdur.${inCat} ${NOT_FOUND_TIP}`.trim(), items: [], pool: [] };
+    }
+  }
   if (!parsed.understood && !followUp) {
     return {
       text: 'Sorğunu tam anlamadım. Kateqoriya və büdcəni yazın, məsələn: “1000 manata qədər ən yaxşı elektrik gitara” və ya “Bakıda 2 otaqlı kirayə mənzil”.',
@@ -532,8 +609,9 @@ export function answerQuestion(
   }
   if (!pool.length) {
     return {
-      text: 'Bu şərtlərə uyğun elan tapılmadı. Büdcəni artırmağı və ya şəhər süzgəcini çıxarmağı yoxlayın.',
+      text: 'Belə elan yoxdur: bu şərtlərə uyğun heç nə tapılmadı. Büdcəni artırmağı və ya şəhər süzgəcini çıxarmağı yoxlayın.',
       items: [],
+      pool: [],
     };
   }
 

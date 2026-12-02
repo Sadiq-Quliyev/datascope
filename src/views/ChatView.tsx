@@ -1,4 +1,4 @@
-import { Bot, Check, Copy, Database, Loader2, Send, Telescope, User } from 'lucide-react';
+import { Bot, Check, Copy, Database, Loader2, Send, Telescope, Trash2, User } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ItemCard } from '../components/ItemCard';
@@ -51,6 +51,7 @@ export function ChatView({ messages, category, favorites, compareIds, signedIn, 
   const [input, setInput] = useState('');
   const [deep, setDeep] = useState(true);
   const [thinking, setThinking] = useState<{ steps: string[]; done: number } | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
   const timers = useRef<number[]>([]);
   const endRef = useRef<HTMLDivElement | null>(null);
 
@@ -142,11 +143,36 @@ export function ChatView({ messages, category, favorites, compareIds, signedIn, 
               <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all ${deep ? 'left-3.5' : 'left-0.5'}`} />
             </span>
           </button>
-          {messages.length > 0 && (
-            <button type="button" onClick={onClear} disabled={Boolean(thinking)} className="text-xs text-slate-500 hover:text-white disabled:opacity-50">
-              Yeni söhbət
-            </button>
-          )}
+          {messages.length > 0 &&
+            (confirmClear ? (
+              <span className="flex items-center gap-1.5 text-xs text-slate-300">
+                Söhbət silinsin?
+                <button
+                  type="button"
+                  className="btn-ghost !border-rose-500/50 !px-2.5 !py-1 text-xs !text-rose-300"
+                  onClick={() => {
+                    onClear();
+                    setConfirmClear(false);
+                    onToast('Söhbət təmizləndi');
+                  }}
+                >
+                  Bəli, sil
+                </button>
+                <button type="button" className="btn-ghost !px-2.5 !py-1 text-xs" onClick={() => setConfirmClear(false)}>
+                  Xeyr
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmClear(true)}
+                disabled={Boolean(thinking)}
+                title="Bütün mesajları sil və yeni söhbətə başla"
+                className="btn-ghost !px-3 !py-1.5 text-xs hover:!border-rose-500/50 hover:!text-rose-300"
+              >
+                <Trash2 size={14} /> Təmizlə
+              </button>
+            ))}
         </header>
 
         <div className="scroll-thin flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-5" aria-live="polite">
