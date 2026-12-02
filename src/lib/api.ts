@@ -128,6 +128,8 @@ export function itemToRow(item: Item): Row {
 function friendly(message: string): string {
   if (/row-level security|permission denied|violates row-level/i.test(message)) return 'Bunun üçün icazəniz yoxdur (admin olmalısınız).';
   if (/duplicate key|already exists/i.test(message)) return 'Bu artıq mövcuddur.';
+  if (/Could not find the function public\.admin_|function public\.admin_\w+.* does not exist/i.test(message))
+    return 'Baza yenilənməyib: supabase/upgrade-v4.sql faylını SQL Editor-da işə salın.';
   if (/relation .* does not exist|Could not find the table/i.test(message)) return 'Baza yenilənməyib: supabase/upgrade-v2.sql faylını SQL Editor-da işə salın.';
   return message;
 }
@@ -144,6 +146,106 @@ export async function saveListing(item: Item, isNew: boolean): Promise<void> {
 export async function deleteListing(id: string): Promise<void> {
   if (!supabase) throw new Error('Baza qoşulmayıb');
   const { error } = await supabase.from('listings').delete().eq('id', id);
+  if (error) throw new Error(friendly(error.message));
+}
+
+export async function deleteListings(ids: string[]): Promise<number> {
+  if (!supabase) throw new Error('Baza qoşulmayıb');
+  if (!ids.length) return 0;
+  const { data, error } = await supabase.from('listings').delete().in('id', ids).select('id');
+  if (error) throw new Error(friendly(error.message));
+  return (data ?? []).length;
+}
+
+/** Seçilmiş elanların qiymətini faizlə dəyişir (məs. -10 = 10% ucuz). */
+export async function adjustPrices(ids: string[], percent: number): Promise<number> {
+  if (!supabase) throw new Error('Baza qoşulmayıb');
+  const { data, error } = await supabase.rpc('admin_adjust_prices', { ids, percent });
+  if (error) throw new Error(friendly(error.message));
+  return typeof data === 'number' ? data : 0;
+}
+
+/** JSON-dan gələn elanları bazaya yazır: id varsa yenilənir, yoxdursa əlavə olunur. */
+export async function importListingsJson(items: Item[]): Promise<number> {
+  if (!supabase) throw new Error('Baza qoşulmayıb');
+  let done = 0;
+  for (let i = 0; i < items.length; i += 200) {
+    const chunk = items.slice(i, i + 200).map(itemToRow);
+    const { error } = await supabase.from('listings').upsert(chunk, { onConflict: 'id' });
+    if (error) throw new Error(friendly(error.message));
+    done += chunk.length;
+  }
+  return done;
+}
+
+export interface AdminStats {
+  users: number;
+  usersWeek: number;
+  admins: number;
+  listings: number;
+  listingsWeek: number;
+  reviews: number;
+  reviewsWeek: number;
+  favorites: number;
+  alerts: number;
+  chatMessages: number;
+  snapshotDays: number;
+  lastSnapshot: string;
+}
+
+export async function fetchAdminStats(): Promise<AdminStats> {
+  if (!supabase) throw new Error('Baza qoşulmayıb');
+  const { data, error } = await supabase.rpc('admin_stats');
+  if (error) throw new Error(friendly(error.message));
+  const o = data && typeof data === 'object' ? (data as Row) : {};
+  return {
+    users: num(o.users),
+    usersWeek: num(o.users_week),
+    admins: num(o.admins),
+    listings: num(o.listings),
+    listingsWeek: num(o.listings_week),
+    reviews: num(o.reviews),
+    reviewsWeek: num(o.reviews_week),
+    favorites: num(o.favorites),
+    alerts: num(o.alerts),
+    chatMessages: num(o.chat_messages),
+    snapshotDays: num(o.snapshot_days),
+    lastSnapshot: str(o.last_snapshot),
+  };
+}
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  createdAt: string;
+  lastSignIn: string;
+  isAdmin: boolean;
+  isSelf: boolean;
+  reviews: number;
+  favorites: number;
+  alerts: number;
+}
+
+export async function fetchAdminUsers(): Promise<AdminUser[]> {
+  if (!supabase) throw new Error('Baza qoşulmayıb');
+  const { data, error } = await supabase.rpc('admin_list_users');
+  if (error) throw new Error(friendly(error.message));
+  return ((data ?? []) as Row[]).map((r) => ({
+    id: str(r.id),
+    email: str(r.email, '—'),
+    createdAt: str(r.created_at),
+    lastSignIn: str(r.last_sign_in_at),
+    isAdmin: r.is_admin === true,
+    isSelf: r.is_self === true,
+    reviews: num(r.reviews),
+    favorites: num(r.favorites),
+    alerts: num(r.alerts),
+  }));
+}
+
+export async function setUserAdmin(userId: string, make: boolean): Promise<void> {
+  if (!supabase) throw new Error('Baza qoşulmayıb');
+  const { error } = await supabase.rpc('admin_set_admin', { target: userId, make });
   if (error) throw new Error(friendly(error.message));
 }
 

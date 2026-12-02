@@ -39,6 +39,8 @@ datascope-ai/
 ├─ public/favicon.svg, elan-sablonu.csv  # loqo və toplu yükləmə şablonu
 ├─ supabase/schema.sql, seed.sql  # baza sxemi və nümunə elanlar
 ├─ supabase/upgrade-v2.sql        # admin, rəylər, qiymət tarixçəsi, xəbərdarlıqlar, söhbət
+├─ supabase/upgrade-v3.sql        # bütün kateqoriyalarda elan saxlamaq
+├─ supabase/upgrade-v4.sql        # admin paneli: statistika, istifadəçilər, toplu qiymət dəyişikliyi
 ├─ supabase/functions/ai-chat/    # Gemini-yə müraciət edən Edge Function
 ├─ scripts/import-listings.mjs    # rəsmi API-dən elan yükləmə
 └─ src/
@@ -188,6 +190,15 @@ Bütün kateqoriyalar (oyunlar, filmlər, geyim, iş, restoranlar, səyahət dax
 2. **Admin paneli → Cədvəldən yüklə** ilə `data/datascope-real-melumat.csv` faylını yükləyin: avtomobil, əmlak, iş (maaşlar) və səyahət üzrə açıq mənbələrdən toplanmış 21 qeyd. Hər qeydin mənbə linki var və elan pəncərəsində “Mənbə” kimi görünür.
 
 Bu qeydlər fərdi satış elanları deyil, açıq bazar məlumatıdır (rəsmi statistika, aviaşirkətlərin saytları, səfirlik icmalı). Qiymətlər dəyişə bilər, təqdimatdan əvvəl mənbə linklərindən yoxlayın.
+
+## Genişləndirilmiş admin paneli
+
+Supabase → **SQL Editor**: `upgrade-v3.sql`-dən sonra `supabase/upgrade-v4.sql` faylını işə salın. Panel bölmələri:
+
+- **Ümumi baxış:** istifadəçi, elan, rəy, seçilmiş, xəbərdarlıq sayları (son 7 gün daxil), kateqoriyalar üzrə qiymət aralığı, natamam elanlar, ən çox rəy yazılan elanlar.
+- **Elanlar:** sıralama, bir neçə elanı seçib toplu silmək və ya qiymətini faizlə dəyişmək, elanın surətini çıxarmaq, CSV/JSON ixracı, ixrac olunmuş JSON faylını geri yükləmə (eyni id-li elan yenilənir).
+- **Rəylər:** mətn və reytinqə görə süzgəc, bütün rəylər səhifə-səhifə, silməzdən əvvəl təsdiq.
+- **İstifadəçilər:** e-poçt, qeydiyyat və son giriş tarixi, fəaliyyət sayları; SQL yazmadan admin etmək və ya admin hüququnu almaq.
 
 ## Qeydlər
 
