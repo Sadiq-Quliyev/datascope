@@ -63,6 +63,8 @@ export interface Item {
   rooms?: number;
   /** Məlumatın götürüldüyü açıq mənbənin linki */
   sourceUrl?: string;
+  /** Elanın şəkli (https linki); yoxdursa, kateqoriya illüstrasiyası göstərilir */
+  image?: string;
 }
 
 export interface CategoryMeta {

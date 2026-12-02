@@ -35,7 +35,7 @@ function download(name: string, text: string, type: string) {
   URL.revokeObjectURL(url);
 }
 
-const CSV_COLS = ['id', 'category', 'title', 'subtitle', 'brand', 'price', 'price_unit', 'city', 'deal', 'rooms', 'rating', 'reviews', 'reliability', 'metric', 'tags', 'source_url'] as const;
+const CSV_COLS = ['id', 'category', 'title', 'subtitle', 'brand', 'price', 'price_unit', 'city', 'deal', 'rooms', 'rating', 'reviews', 'reliability', 'metric', 'tags', 'source_url', 'image_url'] as const;
 
 function toCsv(items: Item[]): string {
   const cell = (v: unknown) => {

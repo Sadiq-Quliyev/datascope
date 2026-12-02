@@ -57,6 +57,7 @@ export function rowToItem(row: Row): Item | null {
     deal: deal === 'rent' || deal === 'sale' ? deal : undefined,
     rooms: rooms > 0 ? rooms : undefined,
     sourceUrl: /^https?:\/\//i.test(str(row.source_url)) ? str(row.source_url) : undefined,
+    image: /^https?:\/\//i.test(str(row.image_url)) ? str(row.image_url) : undefined,
   };
 }
 
@@ -133,6 +134,8 @@ export function itemToRow(item: Item): Row {
     deal: item.deal ?? null,
     rooms: item.rooms ?? null,
     source_url: item.sourceUrl ?? null,
+    // Şəkil sütunu upgrade-v7.sql ilə gəlir: şəkil verilməyibsə, köhnə bazada da saxlamaq işləsin
+    ...(item.image !== undefined ? { image_url: item.image || null } : {}),
     updated_at: new Date().toISOString(),
   };
 }
@@ -145,8 +148,47 @@ function friendly(message: string): string {
     return 'Baza yenilənməyib: supabase/upgrade-v5.sql faylını SQL Editor-da işə salın.';
   if (/Could not find the function public\.admin_|function public\.admin_\w+.* does not exist/i.test(message))
     return 'Baza yenilənməyib: supabase/upgrade-v4.sql faylını SQL Editor-da işə salın.';
+  if (/image_url/i.test(message) && /Could not find|does not exist|column/i.test(message))
+    return 'Baza yenilənməyib: şəkillər üçün supabase/upgrade-v7.sql faylını SQL Editor-da işə salın.';
   if (/relation .* does not exist|Could not find the table/i.test(message)) return 'Baza yenilənməyib: supabase/upgrade-v2.sql faylını SQL Editor-da işə salın.';
   return message;
+}
+
+const IMAGE_BUCKET = 'listing-images';
+
+/** Şəkli brauzerdə kiçildir (ən çox 1280 px, JPEG): yükləmə sürətli, saxlama ucuz olsun. */
+async function shrinkImage(file: File): Promise<Blob> {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+    if (scale === 1 && file.size < 400_000) return file;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+    return blob && blob.size < file.size ? blob : file;
+  } catch {
+    return file;
+  }
+}
+
+/** Admin şəkli Supabase Storage-ə yükləyir və açıq linkini qaytarır. */
+export async function uploadListingImage(file: File): Promise<string> {
+  if (!supabase) throw new Error('Baza qoşulmayıb');
+  if (!file.type.startsWith('image/')) throw new Error('Yalnız şəkil faylı seçin (JPG, PNG, WEBP).');
+  if (file.size > 10 * 1024 * 1024) throw new Error('Şəkil 10 MB-dan böyük olmamalıdır.');
+  const body = await shrinkImage(file);
+  const ext = body.type === 'image/jpeg' ? 'jpg' : (file.name.split('.').pop() ?? 'img').toLowerCase().replace(/[^a-z0-9]/g, '') || 'img';
+  const path = `${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID()}.${ext}`;
+  const { error } = await supabase.storage.from(IMAGE_BUCKET).upload(path, body, { contentType: body.type || file.type, cacheControl: '31536000', upsert: false });
+  if (error) {
+    if (/bucket not found/i.test(error.message)) throw new Error('Şəkil yeri hələ yaradılmayıb: supabase/upgrade-v7.sql faylını SQL Editor-da işə salın.');
+    if (/row-level security|unauthorized|not allowed|403/i.test(error.message)) throw new Error('Şəkil yükləmək üçün admin kimi daxil olub 2FA kodunu təsdiqləyin.');
+    throw new Error(`Şəkil yüklənmədi: ${error.message}`);
+  }
+  return supabase.storage.from(IMAGE_BUCKET).getPublicUrl(path).data.publicUrl;
 }
 
 export async function saveListing(item: Item, isNew: boolean): Promise<void> {

@@ -71,6 +71,7 @@ async function turbo(pages = 2) {
       const name = decode(card.match(/products-i__name[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '');
       const attrs = decode(card.match(/products-i__attributes[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '');
       const when = decode(card.match(/products-i__datetime[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '');
+      const img = card.match(/<img[^>]*\ssrc="(https:\/\/[^"]+)"/)?.[1] ?? '';
       if (!id || !href || !price || !name) continue;
       const [year, engine, km] = attrs.split(',').map((x) => x.trim());
       const specs = [year && `İl: ${year}`, engine && `Mühərrik: ${engine}`, km && `Yürüş: ${km}`].filter(Boolean);
@@ -85,6 +86,7 @@ async function turbo(pages = 2) {
         xüsusiyyətlər: specs.join('; '),
         açar_sözlər: 'turbo.az',
         mənbə_link: `https://turbo.az${href}`,
+        şəkil_link: img,
         id: `turbo-${id}`,
       });
     }
@@ -141,6 +143,7 @@ async function bina(limit = 40) {
       xüsusiyyətlər: specs.join('; '),
       açar_sözlər: ['bina.az', item.hasMortgage && 'ipoteka', item.hasRepair && 'təmirli'].filter(Boolean).join(', '),
       mənbə_link: `https://bina.az/items/${item.id}`,
+      şəkil_link: item.photos?.[0]?.f660x496 ?? item.photos?.[0]?.full ?? '',
       id: `bina-${item.id}`,
     });
   }
@@ -165,6 +168,7 @@ async function tap(path, kateqoriya, { filter, exclude, limit = 30 } = {}) {
       şəhər: ad.region ?? '',
       açar_sözlər: ['tap.az', sub.replace(/-/g, ' ')].filter(Boolean).join(', '),
       mənbə_link: `https://tap.az${ad.path}`,
+      şəkil_link: (ad['photo({"source":"DESKTOP"})'] ?? ad.photo)?.url ?? '',
       id: `tap-${ad.legacyResourceId}`,
     });
     if (out.length >= limit) break;
@@ -191,6 +195,7 @@ async function lalafo(alias, kateqoriya, { filter, exclude, limit = 30 } = {}) {
       şəhər: ad.city ?? '',
       açar_sözlər: ['lalafo.az', ad.ad_label?.toLowerCase()].filter(Boolean).join(', '),
       mənbə_link: `https://lalafo.az${ad.url}`,
+      şəkil_link: (ad.images?.find((i) => i.is_main) ?? ad.images?.[0])?.thumbnail_url ?? '',
       id: `lalafo-${ad.id}`,
     });
     if (out.length >= limit) break;
@@ -263,6 +268,7 @@ async function iticket(slug, kateqoriya, { label, limit = 20 } = {}) {
       xüsusiyyətlər: specs.join('; '),
       açar_sözlər: ['iticket.az', label?.toLowerCase()].filter(Boolean).join(', '),
       mənbə_link: `https://iticket.az/events/${slug}/${ev.slug}`,
+      şəkil_link: ev.square_card_url ?? '',
       id: `iticket-${ev.id}`,
     });
     if (out.length >= limit) break;
@@ -281,7 +287,8 @@ async function wolt(limit = 30) {
   const page = await res.json();
   const venues = (page.sections ?? [])
     .flatMap((s) => s.items ?? [])
-    .map((i) => i.venue)
+    // Bölmə elementinin şəkli restoranın üz şəklidir (venue.brand_image isə loqodur)
+    .map((i) => i.venue && { ...i.venue, cover: i.image?.url })
     .filter((v) => v && v.product_line === 'restaurant' && v.currency === 'AZN' && (v.rating?.volume ?? 0) >= 50 && v.venue_preview_items?.length)
     .sort((a, b) => b.rating.volume - a.rating.volume);
   const out = [];
@@ -318,6 +325,7 @@ async function wolt(limit = 30) {
       xüsusiyyətlər: specs.join('; '),
       açar_sözlər: ['wolt', ...(v.tags ?? []).slice(0, 4)].join(', '),
       mənbə_link: `https://wolt.com/az/aze/baku/restaurant/${v.slug}`,
+      şəkil_link: v.cover ?? v.brand_image?.url ?? '',
       id: `wolt-${v.id}`,
     });
     if (out.length >= limit) break;
@@ -356,7 +364,7 @@ const JOBS = [
   ['wolt restoranlar', () => wolt(30)],
 ];
 
-const COLUMNS = ['kateqoriya', 'başlıq', 'qısa_təsvir', 'brend', 'qiymət', 'şəhər', 'elan_növü', 'otaq', 'göstərici', 'reytinq', 'rəy_sayı', 'etibarlılıq', 'xüsusiyyətlər', 'açar_sözlər', 'üstünlüklər', 'çatışmazlıqlar', 'mənbə_link', 'id'];
+const COLUMNS = ['kateqoriya', 'başlıq', 'qısa_təsvir', 'brend', 'qiymət', 'şəhər', 'elan_növü', 'otaq', 'göstərici', 'reytinq', 'rəy_sayı', 'etibarlılıq', 'xüsusiyyətlər', 'açar_sözlər', 'üstünlüklər', 'çatışmazlıqlar', 'mənbə_link', 'şəkil_link', 'id'];
 
 const cell = (v) => {
   const s = v === undefined || v === null ? '' : String(v).replace(/[\r\n]+/g, ' ');

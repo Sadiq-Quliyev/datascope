@@ -111,6 +111,7 @@ export function ImportDialog({ onClose, onImported, onToast }: Props) {
               <li><b className="text-slate-200">reytinq</b> (0–5), <b className="text-slate-200">rəy_sayı</b>, <b className="text-slate-200">etibarlılıq</b> (0–100): bilinmirsə boş saxlayın, uydurma rəqəm yazmayın</li>
               <li><b className="text-slate-200">xüsusiyyətlər</b>: “Ad: dəyər; Ad: dəyər”</li>
               <li><b className="text-slate-200">açar_sözlər</b>: vergüllə; <b className="text-slate-200">üstünlüklər</b>, <b className="text-slate-200">çatışmazlıqlar</b>: nöqtəli vergüllə</li>
+              <li><b className="text-slate-200">şəkil_link</b> (istəyə görə): şəklin https:// ilə başlayan linki; boşdursa kateqoriya rəsmi göstərilir</li>
               <li><b className="text-slate-200">id</b>: boş saxlayın. Eyni kateqoriya, başlıq və şəhərlə yenidən yükləsəniz, elan təkrarlanmır, yenilənir.</li>
             </ul>
           </details>

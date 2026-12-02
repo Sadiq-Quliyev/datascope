@@ -1,8 +1,8 @@
-import { Loader2, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { ImagePlus, Loader2, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { DATA_CATEGORIES, getCategory } from '../../data/mockData';
-import { saveListing } from '../../lib/api';
+import { saveListing, uploadListingImage } from '../../lib/api';
 import { normalize } from '../../lib/searchEngine';
 import type { DataCategoryId, Item } from '../../types';
 
@@ -24,6 +24,7 @@ interface Draft {
   pros: string;
   cons: string;
   sourceUrl: string;
+  image: string;
 }
 
 const lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
@@ -47,6 +48,7 @@ function toDraft(item: Item | null): Draft {
     pros: item ? item.pros.join('\n') : '',
     cons: item ? item.cons.join('\n') : '',
     sourceUrl: item?.sourceUrl ?? '',
+    image: item?.image ?? '',
   };
 }
 
@@ -63,6 +65,7 @@ function validate(d: Draft): string | null {
   if (d.reliability && !(Number(d.reliability) >= 0 && Number(d.reliability) <= 100)) return 'Etibarlılıq balı 0 ilə 100 arasında olmalıdır.';
   if (d.category === 'realestate' && !d.deal) return 'Əmlak üçün elan növünü seçin: kirayə və ya satılır.';
   if (d.sourceUrl.trim() && !/^https?:\/\//i.test(d.sourceUrl.trim())) return 'Mənbə linki https:// ilə başlamalıdır.';
+  if (d.image.trim() && !/^https?:\/\//i.test(d.image.trim())) return 'Şəkil linki https:// ilə başlamalıdır.';
   const badSpec = lines(d.specs).find((l) => !l.includes(':'));
   if (badSpec) return `Xüsusiyyət sətri “Ad: dəyər” formasında olmalıdır: “${badSpec}”.`;
   return null;
@@ -96,7 +99,107 @@ function fromDraft(d: Draft, existing: Item | null, isNew: boolean): Item {
     deal,
     rooms: d.category === 'realestate' && d.rooms ? Number(d.rooms) : undefined,
     sourceUrl: d.sourceUrl.trim() || undefined,
+    // Şəkil silinibsə boş mətn göndərilir ki, bazada da silinsin
+    image: d.image.trim() || (existing?.image ? '' : undefined),
   };
+}
+
+/** Şəkil: fayl seçmək / sürüşdürüb atmaq (Supabase Storage-ə yüklənir) və ya link yapışdırmaq. */
+function ImageField({ value, onChange }: { value: string; onChange: (url: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [over, setOver] = useState(false);
+  const [broken, setBroken] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const upload = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    try {
+      onChange(await uploadListingImage(file));
+      setBroken(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Şəkil yüklənmədi.');
+    } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+
+  return (
+    <div className="grid gap-2 text-xs text-slate-400 sm:col-span-2">
+      <span>
+        Şəkil <span className="ml-1 text-slate-600">(istəyə görə; yoxdursa kateqoriya rəsmi göstərilir)</span>
+      </span>
+      <div className="flex flex-wrap items-stretch gap-3">
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setOver(true);
+          }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setOver(false);
+            upload(e.dataTransfer.files[0]);
+          }}
+          className={`relative grid h-28 w-44 shrink-0 place-items-center overflow-hidden rounded-xl border border-dashed transition ${
+            over ? 'border-sky2 bg-sky2/10' : 'border-line'
+          }`}
+        >
+          {busy ? (
+            <Loader2 className="animate-spin text-sky2" />
+          ) : value && !broken ? (
+            <img src={value} alt="Önizləmə" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="h-full w-full object-cover" />
+          ) : (
+            <button type="button" onClick={() => fileRef.current?.click()} className="grid h-full w-full place-items-center gap-1 p-2 text-center text-slate-500 hover:text-sky2">
+              <ImagePlus size={22} />
+              <span>{value && broken ? 'Şəkil açılmır' : 'Seçin və ya bura atın'}</span>
+            </button>
+          )}
+        </div>
+        <div className="grid min-w-[200px] flex-1 content-start gap-2">
+          <div className="flex gap-2">
+            <button type="button" className="btn-ghost !py-1.5 text-xs" disabled={busy} onClick={() => fileRef.current?.click()}>
+              <ImagePlus size={14} /> {value ? 'Dəyiş' : 'Kompüterdən seç'}
+            </button>
+            {value && (
+              <button
+                type="button"
+                className="btn-ghost !py-1.5 text-xs hover:!text-rose-300"
+                disabled={busy}
+                onClick={() => {
+                  onChange('');
+                  setBroken(false);
+                }}
+              >
+                <Trash2 size={14} /> Sil
+              </button>
+            )}
+          </div>
+          <input
+            value={value}
+            onChange={(e) => {
+              onChange(e.target.value);
+              setBroken(false);
+            }}
+            className="field !py-1.5 text-xs"
+            placeholder="və ya şəklin linkini yapışdırın: https://..."
+            inputMode="url"
+            aria-label="Şəkil linki"
+          />
+          {error && (
+            <p role="alert" className="text-rose-300">
+              {error}
+            </p>
+          )}
+          <p className="text-slate-600">JPG, PNG və ya WEBP, 10 MB-a qədər. Böyük şəkillər avtomatik kiçildilir.</p>
+        </div>
+      </div>
+      <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
+    </div>
+  );
 }
 
 function Field({ label, hint, children, wide }: { label: string; hint?: string; children: ReactNode; wide?: boolean }) {
@@ -233,6 +336,7 @@ export function ListingForm({ item, copy = false, onClose, onSaved }: { item: It
           <Field label="Çatışmazlıqlar" hint="hər sətirdə biri">
             <textarea value={d.cons} onChange={set('cons')} rows={3} className="field" />
           </Field>
+          <ImageField value={d.image} onChange={(image) => setD((x) => ({ ...x, image }))} />
           <Field label="Mənbə linki" hint="məlumat haradan götürülüb" wide>
             <input value={d.sourceUrl} onChange={set('sourceUrl')} className="field" placeholder="https://..." inputMode="url" />
           </Field>

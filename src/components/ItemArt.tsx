@@ -1,8 +1,28 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import type { Item } from '../types';
 
 /** Şəkil əvəzinə kateqoriyaya uyğun vektor illüstrasiya (şəbəkədən asılı deyil). */
+/** Elanın şəkli varsa onu, yoxdursa (və ya yüklənmirsə) illüstrasiyanı göstərir. */
 export function ItemArt({ item, className = '' }: { item: Item; className?: string }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (item.image && failed !== item.image) {
+    return (
+      <img
+        src={item.image}
+        alt={item.title}
+        loading="lazy"
+        decoding="async"
+        // Bəzi saytlar başqa saytdan gələn sorğuda şəkli bloklayır; referer göndərmirik
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(item.image ?? null)}
+        className={`${className} bg-panel object-cover`}
+      />
+    );
+  }
+  return <Illustration item={item} className={className} />;
+}
+
+function Illustration({ item, className = '' }: { item: Item; className?: string }) {
   const id = useId();
   const bg = `${id}-bg`;
   const h = item.hue;

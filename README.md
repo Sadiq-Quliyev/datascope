@@ -43,6 +43,7 @@ datascope-ai/
 ├─ supabase/upgrade-v4.sql        # admin paneli: statistika, istifadəçilər, toplu qiymət dəyişikliyi
 ├─ supabase/upgrade-v5.sql        # istifadəçini bloklamaq
 ├─ supabase/upgrade-v6.sql        # adminlər üçün iki addımlı doğrulama (2FA)
+├─ supabase/upgrade-v7.sql        # elan şəkilləri
 ├─ supabase/functions/ai-chat/    # Gemini-yə müraciət edən Edge Function
 ├─ scripts/import-listings.mjs    # rəsmi API-dən elan yükləmə
 └─ src/
@@ -207,6 +208,16 @@ Supabase → **SQL Editor**: `upgrade-v3.sql`-dən sonra `supabase/upgrade-v4.sq
 Supabase → **SQL Editor**: `upgrade-v4.sql`-dən sonra `supabase/upgrade-v5.sql` faylını işə salın. Sonra **Admin paneli → İstifadəçilər** bölməsində istifadəçinin yanındakı **Blokla** düyməsini basın, istəsəniz səbəb yazın və rəylərini də silin.
 
 Bloklanan istifadəçi hesabına daxil ola bilmir, açıq sessiyası bağlanır (ən çox 1 saat ərzində), rəy yaza, seçilmiş və qiymət xəbərdarlığı əlavə edə bilmir. Adminləri və özünüzü bloklamaq olmur. **Blokdan çıxar** hər şeyi geri qaytarır (silinmiş rəylərdən başqa).
+
+### Elan şəkilləri
+
+`upgrade-v6.sql`-dən sonra `supabase/upgrade-v7.sql` faylını işə salın: `listings` cədvəlinə `image_url` sütunu və şəkillər üçün Storage qovluğu (`listing-images`) yaradılır. Sonra şəkli üç yolla əlavə etmək olar:
+
+- **Admin paneli → elan formu → Şəkil:** kompüterdən seçin (və ya sürüşdürüb atın) və ya linkini yapışdırın. Böyük şəkillər yükləməzdən əvvəl 1280 px-ə kiçildilir.
+- **Cədvəl (CSV):** `şəkil_link` sütununa https:// ilə başlayan link yazın.
+- **`npm run scrape`:** turbo.az, bina.az, tap.az, lalafo.az, iTicket və Wolt elanlarının əsas şəkli avtomatik götürülür.
+
+Şəkli olmayan və ya açılmayan elanlarda kateqoriya illüstrasiyası göstərilir. Başqa saytların şəkilləri o saytların serverindən göstərilir: elan silinəndə şəkil də itə bilər, şəkillərin müəllif hüququ isə satıcılara və həmin saytlara məxsusdur.
 
 ### Admin üçün iki addımlı doğrulama (2FA)
 

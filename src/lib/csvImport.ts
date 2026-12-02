@@ -27,6 +27,7 @@ export const TEMPLATE_COLUMNS = [
   'üstünlüklər',
   'çatışmazlıqlar',
   'mənbə_link',
+  'şəkil_link',
   'id',
 ] as const;
 
@@ -169,9 +170,13 @@ function slug(text: string): string {
 /* Cədvəl → elanlar                                                    */
 /* ------------------------------------------------------------------ */
 
-const HEADER_ALIASES: Record<string, Column> = Object.fromEntries(
-  TEMPLATE_COLUMNS.map((c) => [normalize(c).replace(/[\s-]+/g, '_'), c]),
-) as Record<string, Column>;
+const HEADER_ALIASES: Record<string, Column> = {
+  ...(Object.fromEntries(TEMPLATE_COLUMNS.map((c) => [normalize(c).replace(/[\s-]+/g, '_'), c])) as Record<string, Column>),
+  // Şəkil sütununun başqa adları
+  sekil: 'şəkil_link',
+  image: 'şəkil_link',
+  image_url: 'şəkil_link',
+};
 
 /**
  * CSV mətnini elanlara çevirir. Hər sətir ayrıca yoxlanır: səhv sətirlər problemlər
@@ -243,6 +248,7 @@ export function rowsFromCsv(text: string): ImportResult {
     seen.add(id);
 
     const link = get('mənbə_link');
+    const image = get('şəkil_link');
     rows.push({
       line,
       sourceUrl: /^https?:\/\//i.test(link) ? link : null,
@@ -270,6 +276,7 @@ export function rowsFromCsv(text: string): ImportResult {
         hue: [...id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7),
         deal: d ?? undefined,
         rooms: cat === 'realestate' && nums.otaq > 0 ? Math.round(nums.otaq) : undefined,
+        image: /^https?:\/\//i.test(image) ? image : undefined,
       },
     });
   });
