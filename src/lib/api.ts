@@ -128,6 +128,8 @@ export function itemToRow(item: Item): Row {
 function friendly(message: string): string {
   if (/row-level security|permission denied|violates row-level/i.test(message)) return 'Bunun üçün icazəniz yoxdur (admin olmalısınız).';
   if (/duplicate key|already exists/i.test(message)) return 'Bu artıq mövcuddur.';
+  if (/admin_set_blocked/i.test(message) && /Could not find|does not exist/i.test(message))
+    return 'Baza yenilənməyib: supabase/upgrade-v5.sql faylını SQL Editor-da işə salın.';
   if (/Could not find the function public\.admin_|function public\.admin_\w+.* does not exist/i.test(message))
     return 'Baza yenilənməyib: supabase/upgrade-v4.sql faylını SQL Editor-da işə salın.';
   if (/relation .* does not exist|Could not find the table/i.test(message)) return 'Baza yenilənməyib: supabase/upgrade-v2.sql faylını SQL Editor-da işə salın.';
@@ -224,6 +226,9 @@ export interface AdminUser {
   reviews: number;
   favorites: number;
   alerts: number;
+  isBlocked: boolean;
+  blockedReason: string;
+  blockedAt: string;
 }
 
 export async function fetchAdminUsers(): Promise<AdminUser[]> {
@@ -240,7 +245,18 @@ export async function fetchAdminUsers(): Promise<AdminUser[]> {
     reviews: num(r.reviews),
     favorites: num(r.favorites),
     alerts: num(r.alerts),
+    isBlocked: r.is_blocked === true,
+    blockedReason: str(r.blocked_reason),
+    blockedAt: str(r.blocked_at),
   }));
+}
+
+/** İstifadəçini bloklayır və ya blokdan çıxarır. Silinən rəylərin sayını qaytarır. */
+export async function setUserBlocked(userId: string, block: boolean, reason = '', deleteReviews = false): Promise<number> {
+  if (!supabase) throw new Error('Baza qoşulmayıb');
+  const { data, error } = await supabase.rpc('admin_set_blocked', { target: userId, block, reason, delete_reviews: deleteReviews });
+  if (error) throw new Error(friendly(error.message));
+  return typeof data === 'number' ? data : 0;
 }
 
 export async function setUserAdmin(userId: string, make: boolean): Promise<void> {
@@ -298,7 +314,14 @@ export async function addReview(input: { itemId: string; userId: string; author:
     .insert({ item_id: input.itemId, user_id: input.userId, author_name: input.author, city: input.city, rating: input.rating, body: input.text })
     .select()
     .single();
-  if (error) throw new Error(/duplicate key/i.test(error.message) ? 'Bu elana artıq rəy yazmısınız.' : friendly(error.message));
+  if (error)
+    throw new Error(
+      /duplicate key/i.test(error.message)
+        ? 'Bu elana artıq rəy yazmısınız.'
+        : /row-level security/i.test(error.message)
+          ? 'Rəy yazmaq mümkün olmadı: hesabınız bloklanıb.'
+          : friendly(error.message),
+    );
   return rowToReview(data as Row);
 }
 

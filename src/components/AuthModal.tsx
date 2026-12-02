@@ -11,6 +11,7 @@ interface Props {
 
 const ERRORS: [string, string][] = [
   ['Invalid login credentials', 'E-poçt və ya şifrə yanlışdır.'],
+  ['User is banned', 'Bu hesab bloklanıb. Səhv olduğunu düşünürsünüzsə, sayt administrasiyası ilə əlaqə saxlayın.'],
   ['User already registered', 'Bu e-poçt ilə artıq hesab var. Daxil olun.'],
   ['Email not confirmed', 'E-poçt hələ təsdiqlənməyib. Gələn qutunuzdakı linkə keçin.'],
   ['Password should be at least', 'Şifrə ən azı 6 simvol olmalıdır.'],

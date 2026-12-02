@@ -41,6 +41,7 @@ datascope-ai/
 ├─ supabase/upgrade-v2.sql        # admin, rəylər, qiymət tarixçəsi, xəbərdarlıqlar, söhbət
 ├─ supabase/upgrade-v3.sql        # bütün kateqoriyalarda elan saxlamaq
 ├─ supabase/upgrade-v4.sql        # admin paneli: statistika, istifadəçilər, toplu qiymət dəyişikliyi
+├─ supabase/upgrade-v5.sql        # istifadəçini bloklamaq
 ├─ supabase/functions/ai-chat/    # Gemini-yə müraciət edən Edge Function
 ├─ scripts/import-listings.mjs    # rəsmi API-dən elan yükləmə
 └─ src/
@@ -199,6 +200,12 @@ Supabase → **SQL Editor**: `upgrade-v3.sql`-dən sonra `supabase/upgrade-v4.sq
 - **Elanlar:** sıralama, bir neçə elanı seçib toplu silmək və ya qiymətini faizlə dəyişmək, elanın surətini çıxarmaq, CSV/JSON ixracı, ixrac olunmuş JSON faylını geri yükləmə (eyni id-li elan yenilənir).
 - **Rəylər:** mətn və reytinqə görə süzgəc, bütün rəylər səhifə-səhifə, silməzdən əvvəl təsdiq.
 - **İstifadəçilər:** e-poçt, qeydiyyat və son giriş tarixi, fəaliyyət sayları; SQL yazmadan admin etmək və ya admin hüququnu almaq.
+
+### İstifadəçini bloklamaq
+
+Supabase → **SQL Editor**: `upgrade-v4.sql`-dən sonra `supabase/upgrade-v5.sql` faylını işə salın. Sonra **Admin paneli → İstifadəçilər** bölməsində istifadəçinin yanındakı **Blokla** düyməsini basın, istəsəniz səbəb yazın və rəylərini də silin.
+
+Bloklanan istifadəçi hesabına daxil ola bilmir, açıq sessiyası bağlanır (ən çox 1 saat ərzində), rəy yaza, seçilmiş və qiymət xəbərdarlığı əlavə edə bilmir. Adminləri və özünüzü bloklamaq olmur. **Blokdan çıxar** hər şeyi geri qaytarır (silinmiş rəylərdən başqa).
 
 ## Qeydlər
 

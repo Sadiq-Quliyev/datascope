@@ -118,7 +118,12 @@ export function AdminView({ isAdmin, live, dbEmpty, signedIn, reviews, dataVersi
       {tab === 'overview' && <OverviewTab reviews={reviews} dataVersion={dataVersion} />}
       {tab === 'listings' && <ListingsTab dbEmpty={dbEmpty} dataVersion={dataVersion} onChanged={onChanged} onToast={onToast} />}
       {tab === 'reviews' && <ReviewsTab reviews={reviews} onReviewDeleted={onReviewDeleted} onToast={onToast} />}
-      {tab === 'users' && <UsersTab onToast={onToast} />}
+      {tab === 'users' && (
+        <UsersTab
+          onToast={onToast}
+          onUserReviewsDeleted={(userId) => reviews.filter((r) => r.userId === userId).forEach((r) => onReviewDeleted(r.id))}
+        />
+      )}
 
       {importOpen && <ImportDialog onClose={() => setImportOpen(false)} onImported={onChanged} onToast={onToast} />}
       {creating && <ListingForm item={null} onClose={() => setCreating(false)} onSaved={onChanged} />}
