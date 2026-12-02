@@ -65,7 +65,6 @@ const CATEGORY_KEYWORDS: Record<CategoryId, string[]> = {
   movies: ['film', 'serial', 'movie', 'kino', 'фильм', 'сериал'],
   clothing: ['geyim', 'paltar', 'clothes', 'clothing', 'одежд'],
   jobs: ['iş elan', 'vakansiya', '=job', '=jobs', 'vacancy', 'ваканси', 'работ'],
-  universities: ['universitet', 'university', 'университет'],
   restaurants: ['restoran', 'restaurant', 'ресторан', 'kafe'],
   travel: ['səyahət', '=tur', 'travel', 'aviabilet', 'otel', 'hotel', 'путешеств', 'отел'],
 };

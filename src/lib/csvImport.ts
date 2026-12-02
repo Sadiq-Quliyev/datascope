@@ -111,8 +111,6 @@ const CATEGORY_WORDS: [string, DataCategoryId][] = [
   ['vakansiya', 'jobs'],
   ['maas', 'jobs'],
   ['job', 'jobs'],
-  ['universitet', 'universities'],
-  ['university', 'universities'],
   ['restoran', 'restaurants'],
   ['kafe', 'restaurants'],
   ['restaurant', 'restaurants'],
@@ -210,7 +208,7 @@ export function rowsFromCsv(text: string): ImportResult {
       return;
     }
     const cat = category(get('kateqoriya'));
-    if (!cat) return fail(`Kateqoriya tanınmadı: “${get('kateqoriya')}”. Yazın: Avtomobil, Əmlak, Elektronika, Gitara, Oyun, Film, Geyim, İş, Universitet, Restoran və ya Səyahət.`);
+    if (!cat) return fail(`Kateqoriya tanınmadı: “${get('kateqoriya')}”. Yazın: Avtomobil, Əmlak, Elektronika, Gitara, Oyun, Film, Geyim, İş, Restoran və ya Səyahət.`);
     const title = get('başlıq');
     if (title.length < 3) return fail('Başlıq boşdur və ya çox qısadır.');
     const price = parseNumber(get('qiymət'));

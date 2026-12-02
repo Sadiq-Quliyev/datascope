@@ -8,7 +8,8 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
-    "import": "node --env-file=.env.import scripts/import-listings.mjs"
+    "import": "node --env-file=.env.import scripts/import-listings.mjs",
+    "scrape": "node scripts/scrape-listings.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.4",

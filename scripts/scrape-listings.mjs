@@ -1,0 +1,382 @@
+/**
+ * turbo.az, bina.az, tap.az və lalafo.az saytlarının açıq elan səhifələrindən elanları toplayır
+ * və admin panelindəki "Cədvəldən yüklə" pəncərəsinin qəbul etdiyi CSV faylını yaradır.
+ *
+ * İstifadə:   npm run scrape              → data/real-elanlar.csv
+ *             npm run scrape -- fayl.csv  → başqa fayl adı
+ *
+ * Yalnız elanın özü haqqında məlumat götürülür: başlıq, qiymət, şəhər, əsas göstəricilər və
+ * orijinal elanın linki. Satıcının adı, telefonu, təsviri və şəkilləri GÖTÜRÜLMÜR.
+ * Saytları yükləməmək üçün sorğular arasında fasilə var. Elanlar tez köhnəlir:
+ * faylı yükləməzdən əvvəl yenidən işə salın.
+ *
+ * Node.js 18 və ya daha yeni versiya tələb olunur (daxili fetch).
+ */
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
+
+const OUT = process.argv[2] ?? 'data/real-elanlar.csv';
+const DELAY_MS = 1500;
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function get(url) {
+  await sleep(DELAY_MS);
+  const res = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'az,en;q=0.8' } });
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+  return res.text();
+}
+
+function nextData(html) {
+  const m = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+  return m ? JSON.parse(m[1]) : null;
+}
+
+const decode = (s) =>
+  s
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** "26 800 ₼", "≈ 39 900 ₼" → 26800; manatda deyilsə null */
+function manat(text) {
+  if (!/₼|AZN|manat/i.test(text)) return null;
+  const n = Number(text.replace(/[^\d.,]/g, '').replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.'));
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+const TWO_WORD_MAKES = ['Land Rover', 'Alfa Romeo', 'Aston Martin', 'Great Wall', 'Rolls Royce', 'Mercedes-Benz'];
+const makeOf = (title) => TWO_WORD_MAKES.find((m) => title.startsWith(m)) ?? title.split(/\s+/)[0];
+
+/* ------------------------------------------------------------------ */
+/* Mənbələr                                                            */
+/* ------------------------------------------------------------------ */
+
+/** turbo.az: avtomobil elanlarının siyahı səhifələri (məlumat HTML kartlardadır) */
+async function turbo(pages = 2) {
+  const out = [];
+  for (let page = 1; page <= pages; page++) {
+    const html = await get(`https://turbo.az/autos?page=${page}`);
+    const cards = html.split('class="products-i js-viewed-card').slice(1);
+    for (const card of cards) {
+      const id = card.match(/data-ad-id="(\d+)"/)?.[1];
+      const href = card.match(/class="products-i__link"[^>]*href="([^"]+)"/)?.[1];
+      const price = manat(decode(card.match(/products-i__price[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? ''));
+      const name = decode(card.match(/products-i__name[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '');
+      const attrs = decode(card.match(/products-i__attributes[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '');
+      const when = decode(card.match(/products-i__datetime[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '');
+      if (!id || !href || !price || !name) continue;
+      const [year, engine, km] = attrs.split(',').map((x) => x.trim());
+      const specs = [year && `İl: ${year}`, engine && `Mühərrik: ${engine}`, km && `Yürüş: ${km}`].filter(Boolean);
+      out.push({
+        kateqoriya: 'Avtomobil',
+        başlıq: name,
+        qısa_təsvir: attrs,
+        brend: makeOf(name),
+        qiymət: price,
+        // "Sifarişlə" şəhər deyil: xaricdən gətirilən maşındır
+        şəhər: when.includes(',') && !/sifari/i.test(when) ? when.split(',')[0].trim() : '',
+        xüsusiyyətlər: specs.join('; '),
+        açar_sözlər: 'turbo.az',
+        mənbə_link: `https://turbo.az${href}`,
+        id: `turbo-${id}`,
+      });
+    }
+  }
+  return out;
+}
+
+/** bina.az: siyahı səhifələri brauzerdə yüklənir, ona görə ən yeni elanlar sitemap-dan götürülür */
+async function bina(limit = 40) {
+  const index = await get('https://bina.azstatic.com/uploads/sitemaps/sitemap_items.xml');
+  const maps = [...index.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+  // Sitemap tarixə görə sıralanmayıb: bütün id-ləri yığıb ən böyüklərini (ən yeni elanları) götürürük
+  const ids = [];
+  for (const map of maps) for (const m of (await get(map)).matchAll(/bina\.az\/items\/(\d+)/g)) ids.push(Number(m[1]));
+  const urls = [...new Set(ids)]
+    .sort((a, b) => b - a)
+    .slice(0, limit * 2)
+    .map((id) => `https://bina.az/items/${id}`);
+  const out = [];
+  for (const url of urls) {
+    if (out.length >= limit) break;
+    let item;
+    try {
+      const apollo = nextData(await get(url))?.props?.pageProps?.apolloState ?? {};
+      item = Object.entries(apollo).find(([k]) => k.startsWith('Item:'))?.[1];
+    } catch {
+      continue;
+    }
+    if (!item || item.state !== 'PUBLISHED' || item.isPaidDaily || item.price?.currency !== 'AZN' || !item.price?.total) continue;
+    const meta = item.metaTags?.find((t) => t.name === 'title')?.content ?? '';
+    // "3 otaqlı yeni tikili — 100 m² — Elmlər Akademiyası m., Bakı, Azərbaycan (6565470)"
+    const parts = meta.replace(/\s*\(\d+\)\s*$/, '').split(' — ');
+    const place = (parts[2] ?? '').replace(/,\s*Azərbaycan$/, '');
+    const city = place.split(',').pop()?.trim() ?? '';
+    const district = place.split(',')[0]?.trim() ?? '';
+    const area = item.area?.value ?? 0;
+    const specs = [
+      area && `Sahə: ${area} ${item.area.units ?? 'm²'}`,
+      item.rooms && `Otaq: ${item.rooms}`,
+      item.floor && item.floors && `Mərtəbə: ${item.floor} / ${item.floors}`,
+      `Kupça: ${item.hasBillOfSale ? 'var' : 'yoxdur'}`,
+      `Təmir: ${item.hasRepair ? 'var' : 'yoxdur'}`,
+    ].filter(Boolean);
+    out.push({
+      kateqoriya: 'Əmlak',
+      başlıq: `${parts[0]}${district ? `, ${district}` : ''}`,
+      qısa_təsvir: `${item.isLeased ? 'Kirayə' : 'Satılır'} · ${parts.slice(0, 2).join(' · ')}`,
+      brend: district,
+      qiymət: item.price.total,
+      şəhər: city,
+      elan_növü: item.isLeased ? 'kirayə' : 'satılır',
+      otaq: item.rooms ?? '',
+      göstərici: area || '',
+      xüsusiyyətlər: specs.join('; '),
+      açar_sözlər: ['bina.az', item.hasMortgage && 'ipoteka', item.hasRepair && 'təmirli'].filter(Boolean).join(', '),
+      mənbə_link: `https://bina.az/items/${item.id}`,
+      id: `bina-${item.id}`,
+    });
+  }
+  return out;
+}
+
+/** tap.az: elanlar səhifənin Apollo keşindədir */
+async function tap(path, kateqoriya, { filter, exclude, limit = 30 } = {}) {
+  const apollo = nextData(await get(`https://tap.az${path}`))?.props?.pageProps?.apolloState ?? {};
+  const out = [];
+  for (const [key, ad] of Object.entries(apollo)) {
+    if (!key.startsWith('Ad:') || ad.status !== 'APPROVED' || !ad.price || !ad.title) continue;
+    if (filter && !filter.test(ad.title)) continue;
+    if (exclude && exclude.test(ad.title)) continue;
+    const sub = ad.path.split('/')[3] ?? '';
+    out.push({
+      kateqoriya,
+      başlıq: ad.title,
+      qısa_təsvir: `tap.az · ${sub.replace(/-/g, ' ')}`,
+      brend: '',
+      qiymət: ad.price,
+      şəhər: ad.region ?? '',
+      açar_sözlər: ['tap.az', sub.replace(/-/g, ' ')].filter(Boolean).join(', '),
+      mənbə_link: `https://tap.az${ad.path}`,
+      id: `tap-${ad.legacyResourceId}`,
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+/** lalafo.az: elanlar React Query keşindədir */
+async function lalafo(alias, kateqoriya, { filter, exclude, limit = 30 } = {}) {
+  const data = nextData(await get(`https://lalafo.az/azerbaijan/${alias}`));
+  const query = data?.props?.pageProps?.dehydratedState?.queries?.find((q) => q.queryKey?.[0] === 'listingFeed');
+  const items = query?.state?.data?.pages?.flatMap((p) => p.items ?? []) ?? [];
+  const out = [];
+  for (const ad of items) {
+    if (!ad.title || !ad.price || ad.currency !== 'AZN' || !ad.url) continue;
+    if (filter && !filter.test(ad.title)) continue;
+    if (exclude && exclude.test(ad.title)) continue;
+    out.push({
+      kateqoriya,
+      başlıq: ad.title,
+      qısa_təsvir: `lalafo.az · ${ad.ad_label ?? ''}`.replace(/ · $/, ''),
+      brend: '',
+      qiymət: ad.price,
+      şəhər: ad.city ?? '',
+      açar_sözlər: ['lalafo.az', ad.ad_label?.toLowerCase()].filter(Boolean).join(', '),
+      mənbə_link: `https://lalafo.az${ad.url}`,
+      id: `lalafo-${ad.id}`,
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+/** Nuxt-un __NUXT_DATA__ formatını (indekslərlə bağlanmış massiv) adi obyektə çevirir */
+function nuxtData(html) {
+  const m = html.match(/<script[^>]*id="__NUXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+  if (!m) return null;
+  const arr = JSON.parse(m[1]);
+  const WRAPPERS = new Set(['Reactive', 'ShallowReactive', 'Ref', 'ShallowRef', 'EmptyRef', 'EmptyShallowRef', 'NuxtError', 'Set', 'Map', 'Date']);
+  const memo = new Map();
+  const resolve = (i) => {
+    if (memo.has(i)) return memo.get(i);
+    const v = arr[i];
+    let out = v;
+    if (Array.isArray(v)) {
+      if (v.length === 2 && typeof v[0] === 'string' && WRAPPERS.has(v[0])) out = resolve(v[1]);
+      else {
+        out = [];
+        memo.set(i, out);
+        v.forEach((x) => out.push(typeof x === 'number' ? resolve(x) : x));
+      }
+    } else if (v && typeof v === 'object') {
+      out = {};
+      memo.set(i, out);
+      for (const [k, x] of Object.entries(v)) out[k] = typeof x === 'number' ? resolve(x) : x;
+    }
+    memo.set(i, out);
+    return out;
+  };
+  return resolve(0);
+}
+
+const CITIES = ['Bakı', 'Şəki', 'Qəbələ', 'Quba', 'Qusar', 'Lənkəran', 'Gəncə', 'Şamaxı', 'Naxçıvan', 'Qobustan', 'Şuşa', 'Xınalıq', 'Zaqatala', 'Mingəçevir', 'Sumqayıt'];
+const AZ_MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avqust', 'sentyabr', 'oktyabr', 'noyabr', 'dekabr'];
+const azDate = (iso) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : `${d.getDate()} ${AZ_MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+};
+
+/** iTicket.az: konsert, teatr, kino, turlar. Qiymət ən ucuz biletdir. */
+async function iticket(slug, kateqoriya, { label, limit = 20 } = {}) {
+  const data = nuxtData(await get(`https://iticket.az/events/${slug}`));
+  const responses = Object.entries(data?.data ?? {})
+    .filter(([k]) => k.includes('/events') && k.includes(`"category_slug":"${slug}"`))
+    .map(([, v]) => v?.response?.events?.data ?? []);
+  const events = responses.flat();
+  const out = [];
+  for (const ev of events) {
+    if (!ev?.name || !ev.slug || !(ev.min_price > 0) || ev.external_url) continue;
+    const venue = (ev.venues ?? []).map((v) => v.name).filter(Boolean).join(', ');
+    const when = azDate(ev.event_starts_at);
+    const specs = [
+      when && `Tarix: ${when}`,
+      venue && `Məkan: ${venue}`,
+      ev.max_price > ev.min_price ? `Bilet: ${ev.min_price}–${ev.max_price} AZN` : `Bilet: ${ev.min_price} AZN`,
+      ev.age_limit && `Yaş həddi: ${ev.age_limit}`,
+    ].filter(Boolean);
+    out.push({
+      kateqoriya,
+      başlıq: ev.name.replace(/[“”]/g, '"'),
+      qısa_təsvir: [label, venue, when].filter(Boolean).join(' · '),
+      brend: venue,
+      qiymət: ev.min_price,
+      // Turlar və muzeylər başqa şəhərlərdə də ola bilər (Şəki, Qəbələ...): yalnız adda görünən şəhəri yazırıq
+      şəhər: slug === 'tourism' ? (CITIES.find((c) => `${ev.name} ${venue}`.includes(c)) ?? '') : 'Bakı',
+      xüsusiyyətlər: specs.join('; '),
+      açar_sözlər: ['iticket.az', label?.toLowerCase()].filter(Boolean).join(', '),
+      mənbə_link: `https://iticket.az/events/${slug}/${ev.slug}`,
+      id: `iticket-${ev.id}`,
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+/**
+ * Wolt: Bakıdakı restoranlar. Qiymət restoranın Wolt-da göstərilən yeməklərinin orta qiymətidir,
+ * reytinq Wolt istifadəçilərinin qiymətləndirməsidir (10 ballıq → 5 ballıq).
+ */
+async function wolt(limit = 30) {
+  await sleep(DELAY_MS);
+  const res = await fetch('https://consumer-api.wolt.com/v1/pages/restaurants?lat=40.4093&lon=49.8671', { headers: { 'User-Agent': UA } });
+  if (!res.ok) throw new Error(`Wolt: HTTP ${res.status}`);
+  const page = await res.json();
+  const venues = (page.sections ?? [])
+    .flatMap((s) => s.items ?? [])
+    .map((i) => i.venue)
+    .filter((v) => v && v.product_line === 'restaurant' && v.currency === 'AZN' && (v.rating?.volume ?? 0) >= 50 && v.venue_preview_items?.length)
+    .sort((a, b) => b.rating.volume - a.rating.volume);
+  const out = [];
+  const brands = new Set();
+  for (const v of venues) {
+    // Eyni şəbəkənin bir neçə filialı olur: hər brenddən birini götürürük
+    const brand = v.brand_image?.url ?? v.name;
+    if (brands.has(brand)) continue;
+    const prices = v.venue_preview_items.map((p) => p.price / 100).filter((p) => p > 0);
+    if (!prices.length) continue;
+    brands.add(brand);
+    const avg = Math.round((prices.reduce((s, p) => s + p, 0) / prices.length) * 10) / 10;
+    const rating = v.rating?.score ? Math.round((v.rating.score / 2) * 10) / 10 : 0;
+    const district = (v.address ?? '').split(',')[0].trim();
+    const specs = [
+      `Orta yemək qiyməti: ${avg} AZN`,
+      `Menyudan: ${v.venue_preview_items
+        .slice(0, 3)
+        .map((p) => `${p.name.replace(/[;:]/g, ',')} (${p.price / 100} AZN)`)
+        .join(', ')}`,
+      v.estimate_range && `Çatdırılma: ${v.estimate_range} dəq`,
+      v.address && `Ünvan: ${v.address.replace(/[;:]/g, ',')}`,
+    ].filter(Boolean);
+    out.push({
+      kateqoriya: 'Restoran',
+      başlıq: v.name,
+      qısa_təsvir: ['Wolt', (v.tags ?? []).slice(0, 3).join(', '), district].filter(Boolean).join(' · '),
+      brend: district,
+      qiymət: avg,
+      şəhər: 'Bakı',
+      göstərici: rating || '',
+      reytinq: rating || '',
+      rəy_sayı: v.rating?.volume ?? '',
+      xüsusiyyətlər: specs.join('; '),
+      açar_sözlər: ['wolt', ...(v.tags ?? []).slice(0, 4)].join(', '),
+      mənbə_link: `https://wolt.com/az/aze/baku/restaurant/${v.slug}`,
+      id: `wolt-${v.id}`,
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* Toplama                                                             */
+/* ------------------------------------------------------------------ */
+
+const GUITAR = /gitar|guitar|fender|ibanez|epiphone|gibson/i;
+/** Alış, xidmət, hesab artırma kimi elanlar məhsul deyil */
+const NOT_PRODUCT = /alış|alışı|alisi|alıram|aliram|alırıq|aliriq|alın|xidmət|yüklən|yuklen|gift|kart|icarə|kiray/i;
+const CONSOLE = /ps ?[2-5]|playstation|xbox|nintendo|switch|steam deck|oyun disk|joystick|dualsense/i;
+
+const JOBS = [
+  ['turbo.az avtomobillər', () => turbo(2)],
+  ['bina.az əmlak', () => bina(40)],
+  ['tap.az noutbuklar', () => tap('/elanlar/elektronika/noutbuklar', 'Elektronika', { limit: 15 })],
+  ['tap.az telefonlar', () => tap('/elanlar/elektronika/telefonlar', 'Elektronika', { limit: 15 })],
+  ['lalafo.az noutbuklar', () => lalafo('kompyutery/noutbuklar', 'Elektronika', { limit: 10 })],
+  ['tap.az musiqi alətləri (gitara)', () => tap('/elanlar/hobbi-ve-asude/musiqi-aletleri', 'Gitara', { filter: GUITAR })],
+  ['lalafo.az musiqi alətləri (gitara)', () => lalafo('muzykalnye-instrumenty', 'Gitara', { filter: GUITAR, exclude: NOT_PRODUCT })],
+  ['lalafo.az gitara axtarışı', () => lalafo('q-gitara', 'Gitara', { filter: GUITAR, exclude: NOT_PRODUCT })],
+  ['lalafo.az oyun konsolları', () => lalafo('igrovye-pristavki', 'Oyun', { filter: CONSOLE, exclude: NOT_PRODUCT, limit: 25 })],
+  ['tap.az geyim', () => tap('/elanlar/sexsi-esyalar/geyim-ayaqqabilar', 'Geyim', { limit: 15 })],
+  ['lalafo.az geyim', () => lalafo('muzhskaya-odezhda', 'Geyim', { limit: 10 })],
+  ['tap.az vakansiyalar', () => tap('/elanlar/is-elanlari/vakansiyalar', 'İş', { limit: 15 })],
+  ['lalafo.az vakansiyalar', () => lalafo('vacancii', 'İş', { limit: 15 })],
+  ['iticket.az konsertlər', () => iticket('concerts', 'Film', { label: 'Konsert', limit: 15 })],
+  ['iticket.az teatr', () => iticket('theatre', 'Film', { label: 'Teatr', limit: 10 })],
+  ['iticket.az kino', () => iticket('cinema', 'Film', { label: 'Kino', limit: 10 })],
+  ['iticket.az sirk', () => iticket('circus', 'Film', { label: 'Sirk', limit: 5 })],
+  ['iticket.az turlar', () => iticket('tourism', 'Səyahət', { label: 'Tur', limit: 25 })],
+  ['wolt restoranlar', () => wolt(30)],
+];
+
+const COLUMNS = ['kateqoriya', 'başlıq', 'qısa_təsvir', 'brend', 'qiymət', 'şəhər', 'elan_növü', 'otaq', 'göstərici', 'reytinq', 'rəy_sayı', 'etibarlılıq', 'xüsusiyyətlər', 'açar_sözlər', 'üstünlüklər', 'çatışmazlıqlar', 'mənbə_link', 'id'];
+
+const cell = (v) => {
+  const s = v === undefined || v === null ? '' : String(v).replace(/[\r\n]+/g, ' ');
+  return /[";]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+const rows = [];
+const seen = new Set();
+for (const [label, run] of JOBS) {
+  try {
+    // Eyni elan bir səhifədə iki dəfə ola bilər (VIP bölməsində və siyahıda)
+    const found = (await run()).filter((r) => !seen.has(r.id) && seen.add(r.id));
+    rows.push(...found);
+    console.log(`✓ ${label}: ${found.length}`);
+  } catch (err) {
+    console.log(`✗ ${label}: ${err.message}`);
+  }
+}
+
+await mkdir(dirname(OUT), { recursive: true });
+const csv = '﻿' + [COLUMNS.join(';'), ...rows.map((r) => COLUMNS.map((c) => cell(r[c])).join(';'))].join('\r\n') + '\r\n';
+await writeFile(OUT, csv, 'utf8');
+console.log(`\n${rows.length} elan → ${OUT}`);

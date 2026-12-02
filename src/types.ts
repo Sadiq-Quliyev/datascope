@@ -9,7 +9,6 @@ export type CategoryId =
   | 'movies'
   | 'clothing'
   | 'jobs'
-  | 'universities'
   | 'restaurants'
   | 'travel';
 /** Bütün kateqoriyalar elan saxlaya bilir (köhnə adla saxlanılıb). */

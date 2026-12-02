@@ -15,6 +15,7 @@ interface Props {
 const MAX_BYTES = 5 * 1024 * 1024;
 
 export function ImportDialog({ onClose, onImported, onToast }: Props) {
+  const [dragOver, setDragOver] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
@@ -103,10 +104,10 @@ export function ImportDialog({ onClose, onImported, onToast }: Props) {
           <details className="rounded-xl border border-line px-4 py-3 text-xs text-slate-400">
             <summary className="cursor-pointer text-sm text-slate-200">Sütunları necə doldurmalı</summary>
             <ul className="mt-3 grid gap-1.5">
-              <li><b className="text-slate-200">kateqoriya</b> (məcburi): Avtomobil, Əmlak, Elektronika, Gitara, Oyun, Film, Geyim, İş, Universitet, Restoran, Səyahət</li>
-              <li><b className="text-slate-200">başlıq</b>, <b className="text-slate-200">qiymət</b> (AZN): məcburi. İş üçün aylıq maaş, universitet üçün illik təhsil haqqı, səyahət üçün nəfər başına qiymət, kirayə üçün aylıq məbləğ</li>
+              <li><b className="text-slate-200">kateqoriya</b> (məcburi): Avtomobil, Əmlak, Elektronika, Gitara, Oyun, Film, Geyim, İş, Restoran, Səyahət</li>
+              <li><b className="text-slate-200">başlıq</b>, <b className="text-slate-200">qiymət</b> (AZN): məcburi. İş üçün aylıq maaş, restoran üçün orta yemək qiyməti, səyahət üçün nəfər başına qiymət, kirayə üçün aylıq məbləğ</li>
               <li><b className="text-slate-200">elan_növü</b>: əmlak üçün “kirayə” və ya “satılır”</li>
-              <li><b className="text-slate-200">göstərici</b> (istəyə görə): avtomobil: yanacaq sərfi (L/100km); əmlak: sahə (m²); elektronika, gitara: 0–100 bal; oyun: Metacritic balı; film: müddət (dəq); geyim: endirim (%); iş: işçi sayı (min nəfər); universitet: keçid balı; restoran: reytinq (0–5); səyahət: müddət (gün)</li>
+              <li><b className="text-slate-200">göstərici</b> (istəyə görə): avtomobil: yanacaq sərfi (L/100km); əmlak: sahə (m²); elektronika, gitara: 0–100 bal; oyun: Metacritic balı; film: müddət (dəq); geyim: endirim (%); iş: işçi sayı (min nəfər); restoran: reytinq (0–5); səyahət: müddət (gün)</li>
               <li><b className="text-slate-200">reytinq</b> (0–5), <b className="text-slate-200">rəy_sayı</b>, <b className="text-slate-200">etibarlılıq</b> (0–100): bilinmirsə boş saxlayın, uydurma rəqəm yazmayın</li>
               <li><b className="text-slate-200">xüsusiyyətlər</b>: “Ad: dəyər; Ad: dəyər”</li>
               <li><b className="text-slate-200">açar_sözlər</b>: vergüllə; <b className="text-slate-200">üstünlüklər</b>, <b className="text-slate-200">çatışmazlıqlar</b>: nöqtəli vergüllə</li>
@@ -114,11 +115,32 @@ export function ImportDialog({ onClose, onImported, onToast }: Props) {
             </ul>
           </details>
 
-          <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-line px-4 py-6 text-center hover:border-sky2/50">
+          <label
+            className={`flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed px-4 py-6 text-center hover:border-sky2/50 ${dragOver ? 'border-sky2 bg-sky2/10' : 'border-line'}`}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOver(true);
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOver(false);
+              if (!busy) pick(e.dataTransfer.files?.[0]);
+            }}
+          >
             <FileSpreadsheet size={26} className="text-sky2" />
-            <span className="text-slate-200">{fileName ?? 'CSV faylını seçin'}</span>
+            <span className="text-slate-200">{fileName ?? 'CSV faylını seçin və ya bura sürüşdürüb atın'}</span>
             <span className="text-xs text-slate-500">.csv, ən çox 5 MB</span>
-            <input type="file" accept=".csv,text/csv,.xlsx,.xls" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} disabled={busy} />
+            <input
+              type="file"
+              accept=".csv,text/csv,.xlsx,.xls"
+              className="sr-only"
+              onChange={(e) => {
+                pick(e.target.files?.[0]);
+                e.target.value = ''; // eyni faylı yenidən seçmək mümkün olsun
+              }}
+              disabled={busy}
+            />
           </label>
 
           {readError && (

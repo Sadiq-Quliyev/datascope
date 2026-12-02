@@ -45,7 +45,6 @@ const SERIES: { key: DataCategoryId; color: string }[] = [
   { key: 'movies', color: '#FB7185' },
   { key: 'clothing', color: '#2DD4BF' },
   { key: 'jobs', color: '#FACC15' },
-  { key: 'universities', color: '#818CF8' },
   { key: 'restaurants', color: '#FB923C' },
   { key: 'travel', color: '#4ADE80' },
 ];

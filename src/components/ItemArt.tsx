@@ -133,15 +133,6 @@ export function ItemArt({ item, className = '' }: { item: Item; className?: stri
         </g>
       )}
 
-      {item.category === 'universities' && (
-        <g>
-          <path d="M160 34l92 40-92 40-92-40z" fill={main} />
-          <path d="M112 96v32c0 12 22 22 48 22s48-10 48-22V96l-48 20z" fill={dark} />
-          <path d="M240 80v42" stroke={light} strokeWidth="4" />
-          <circle cx="240" cy="126" r="6" fill={light} />
-        </g>
-      )}
-
       {item.category === 'restaurants' && (
         <g>
           <circle cx="160" cy="98" r="52" fill={dark} />
