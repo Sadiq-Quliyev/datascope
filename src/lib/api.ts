@@ -56,6 +56,7 @@ export function rowToItem(row: Row): Item | null {
     hue: num(row.hue, 210),
     deal: deal === 'rent' || deal === 'sale' ? deal : undefined,
     rooms: rooms > 0 ? rooms : undefined,
+    sourceUrl: /^https?:\/\//i.test(str(row.source_url)) ? str(row.source_url) : undefined,
   };
 }
 
@@ -118,6 +119,7 @@ export function itemToRow(item: Item): Row {
     hue: item.hue,
     deal: item.deal ?? null,
     rooms: item.rooms ?? null,
+    source_url: item.sourceUrl ?? null,
     updated_at: new Date().toISOString(),
   };
 }
@@ -277,7 +279,7 @@ export async function importListings(rows: { item: Item; sourceUrl: string | nul
   const CHUNK = 200;
   let done = 0;
   for (let i = 0; i < rows.length; i += CHUNK) {
-    const batch = rows.slice(i, i + CHUNK).map((r) => ({ ...itemToRow(r.item), source: 'csv', source_url: r.sourceUrl }));
+    const batch = rows.slice(i, i + CHUNK).map((r) => ({ ...itemToRow({ ...r.item, sourceUrl: r.sourceUrl ?? undefined }), source: 'csv' }));
     const { error } = await supabase.from('listings').upsert(batch, { onConflict: 'id' });
     if (error) throw new Error(`${done} elan yazıldı, sonra xəta: ${friendly(error.message)}`);
     done += batch.length;

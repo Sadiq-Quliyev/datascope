@@ -43,6 +43,7 @@ interface Draft {
   tags: string;
   pros: string;
   cons: string;
+  sourceUrl: string;
 }
 
 const lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
@@ -65,6 +66,7 @@ function toDraft(item: Item | null): Draft {
     tags: item ? item.tags.join(', ') : '',
     pros: item ? item.pros.join('\n') : '',
     cons: item ? item.cons.join('\n') : '',
+    sourceUrl: item?.sourceUrl ?? '',
   };
 }
 
@@ -80,6 +82,7 @@ function validate(d: Draft): string | null {
   if (d.rating && !(Number(d.rating) >= 0 && Number(d.rating) <= 5)) return 'Reytinq 0 ilə 5 arasında olmalıdır.';
   if (d.reliability && !(Number(d.reliability) >= 0 && Number(d.reliability) <= 100)) return 'Etibarlılıq balı 0 ilə 100 arasında olmalıdır.';
   if (d.category === 'realestate' && !d.deal) return 'Əmlak üçün elan növünü seçin: kirayə və ya satılır.';
+  if (d.sourceUrl.trim() && !/^https?:\/\//i.test(d.sourceUrl.trim())) return 'Mənbə linki https:// ilə başlamalıdır.';
   const badSpec = lines(d.specs).find((l) => !l.includes(':'));
   if (badSpec) return `Xüsusiyyət sətri “Ad: dəyər” formasında olmalıdır: “${badSpec}”.`;
   return null;
@@ -95,7 +98,7 @@ function fromDraft(d: Draft, existing: Item | null): Item {
     subtitle: d.subtitle.trim(),
     brand: d.brand.trim(),
     price: n(d.price),
-    priceUnit: deal === 'rent' ? '/ay' : undefined,
+    priceUnit: deal === 'rent' ? '/ay' : getCategory(d.category)?.priceUnit,
     city: d.city.trim(),
     rating: n(d.rating),
     reviews: Math.round(n(d.reviews)),
@@ -112,6 +115,7 @@ function fromDraft(d: Draft, existing: Item | null): Item {
     hue: existing?.hue ?? Math.floor(Math.random() * 360),
     deal,
     rooms: d.category === 'realestate' && d.rooms ? Number(d.rooms) : undefined,
+    sourceUrl: d.sourceUrl.trim() || undefined,
   };
 }
 
@@ -203,7 +207,7 @@ function ListingForm({ item, onClose, onSaved }: { item: Item | null; onClose: (
           <Field label={d.category === 'realestate' ? 'Rayon' : 'Brend'}>
             <input value={d.brand} onChange={set('brand')} className="field" />
           </Field>
-          <Field label="Qiymət (AZN)" hint={d.deal === 'rent' ? 'aylıq' : undefined}>
+          <Field label={`${meta?.priceLabel ?? 'Qiymət'} (AZN${meta?.priceUnit ?? ''})`} hint={d.deal === 'rent' ? 'aylıq' : undefined}>
             <input value={d.price} onChange={set('price')} inputMode="decimal" required className="field num" />
           </Field>
           {d.category === 'realestate' && (
@@ -243,6 +247,9 @@ function ListingForm({ item, onClose, onSaved }: { item: Item | null; onClose: (
           </Field>
           <Field label="Çatışmazlıqlar" hint="hər sətirdə biri">
             <textarea value={d.cons} onChange={set('cons')} rows={3} className="field" />
+          </Field>
+          <Field label="Mənbə linki" hint="məlumat haradan götürülüb" wide>
+            <input value={d.sourceUrl} onChange={set('sourceUrl')} className="field" placeholder="https://..." inputMode="url" />
           </Field>
         </div>
 

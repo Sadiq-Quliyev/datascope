@@ -52,24 +52,23 @@ export function ComparisonTable({ items, meta, title = 'Müqayisə cədvəli' }:
   const minPrice = Math.min(...cols.map((i) => i.price));
   const maxRating = Math.max(...cols.map((i) => i.rating));
   const maxRel = Math.max(...cols.map((i) => i.reliability));
-  const bestMetric = meta
-    ? meta.lowerIsBetter
-      ? Math.min(...cols.map((i) => i.metric))
-      : Math.max(...cols.map((i) => i.metric))
-    : null;
+  const metrics = cols.map((i) => i.metric).filter((m) => m > 0);
+  const bestMetric = meta && metrics.length ? (meta.lowerIsBetter ? Math.min(...metrics) : Math.max(...metrics)) : null;
   const mark = (best: boolean) => (best && cols.length > 1 ? 'font-semibold text-good' : 'text-slate-200');
 
   const rows: { label: string; cells: { text: string; best: boolean }[] }[] = [
     { label: 'Qiymət', cells: cols.map((i) => ({ text: fmtPrice(i), best: i.price === minPrice })) },
   ];
   if (meta) {
-    cols[0].specs.forEach((spec, idx) => {
-      rows.push({ label: spec.label, cells: cols.map((i) => ({ text: i.specs[idx]?.value ?? '—', best: false })) });
-    });
-    if (!cols[0].specs.some((sp) => sp.label === meta.metricLabel)) {
+    // Xüsusiyyətlər adına görə düzülür: elanlarda fərqli sıra və ya fərqli sahələr ola bilər
+    const labels = [...new Set(cols.flatMap((i) => i.specs.map((sp) => sp.label)))].slice(0, 8);
+    for (const label of labels) {
+      rows.push({ label, cells: cols.map((i) => ({ text: i.specs.find((sp) => sp.label === label)?.value ?? '—', best: false })) });
+    }
+    if (!labels.includes(meta.metricLabel) && cols.some((i) => i.metric > 0)) {
       rows.push({
         label: meta.metricLabel,
-        cells: cols.map((i) => ({ text: fmtMetric(i.metric, meta.metricUnit), best: i.metric === bestMetric })),
+        cells: cols.map((i) => ({ text: i.metric > 0 ? fmtMetric(i.metric, meta.metricUnit) : '—', best: i.metric > 0 && i.metric === bestMetric })),
       });
     }
   } else {
@@ -146,20 +145,27 @@ function ScatterTip({ active, payload, yLabel, yUnit }: { active?: boolean; payl
 }
 
 export function ScatterWidget({ items, meta, highlightId }: { items: Item[]; meta: CategoryMeta | null; highlightId?: string }) {
-  const yLabel = meta ? meta.metricLabel : 'Reytinq';
-  const yUnit = meta ? meta.metricUnit : '';
-  const title = meta ? meta.scatterTitle : 'Qiymət vs Reytinq';
-  const data: Point[] = items.map((i) => ({
-    id: i.id,
-    title: i.title,
-    price: i.price,
-    y: meta ? i.metric : i.rating,
-    priceText: fmtPrice(i),
-  }));
+  // Kateqoriyanın göstəricisi doldurulmayıbsa, reytinqə keçirik; o da yoxdursa, qrafik çəkilmir
+  const useMetric = Boolean(meta) && items.some((i) => i.metric > 0);
+  const useRating = !useMetric && items.some((i) => i.rating > 0);
+  const yLabel = useMetric && meta ? meta.metricLabel : 'Reytinq';
+  const yUnit = useMetric && meta ? meta.metricUnit : '';
+  const title = useMetric && meta ? meta.scatterTitle : 'Qiymət vs Reytinq';
+  const data: Point[] = items
+    .filter((i) => (useMetric ? i.metric > 0 : i.rating > 0))
+    .map((i) => ({
+      id: i.id,
+      title: i.title,
+      price: i.price,
+      y: useMetric ? i.metric : i.rating,
+      priceText: fmtPrice(i),
+    }));
 
   return (
-    <Panel title={title} hint={meta ? (meta.lowerIsBetter ? 'Aşağı və solda olan daha sərfəlidir' : 'Yuxarı və solda olan daha sərfəlidir') : undefined}>
-      {data.length < 2 ? (
+    <Panel title={title} hint={useMetric && meta ? (meta.lowerIsBetter ? 'Aşağı və solda olan daha sərfəlidir' : 'Yuxarı və solda olan daha sərfəlidir') : undefined}>
+      {!useMetric && !useRating ? (
+        <EmptyNote>Bu nəticələr üçün müqayisə göstəricisi (və ya reytinq) hələ yoxdur.</EmptyNote>
+      ) : data.length < 2 ? (
         <EmptyNote>Qrafik üçün ən azı iki nəticə lazımdır.</EmptyNote>
       ) : (
         <>

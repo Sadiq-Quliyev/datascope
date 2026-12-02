@@ -1,4 +1,4 @@
-import { BellRing, Check, Heart, Loader2, MapPin, Scale, ShieldCheck, Star, ThumbsDown, ThumbsUp, Trash2, X } from 'lucide-react';
+import { BellRing, Check, ExternalLink, Heart, Loader2, MapPin, Scale, ShieldCheck, Star, ThumbsDown, ThumbsUp, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { getCategory } from '../data/mockData';
@@ -6,6 +6,14 @@ import { fmtAZN, fmtMetric, fmtPrice } from '../lib/format';
 import type { Item, PriceAlert, Review, SessionUser } from '../types';
 import { ItemArt } from './ItemArt';
 import { Stars } from './ItemCard';
+
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return url;
+  }
+};
 
 interface Props {
   item: Item;
@@ -184,6 +192,11 @@ export function ItemDetail(p: Props) {
                   <span className="inline-flex items-center gap-1">
                     <MapPin size={12} /> {item.city}
                   </span>
+                )}
+                {item.sourceUrl && (
+                  <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sky2 hover:underline">
+                    <ExternalLink size={12} /> Mənbə: {hostOf(item.sourceUrl)}
+                  </a>
                 )}
               </div>
             </div>

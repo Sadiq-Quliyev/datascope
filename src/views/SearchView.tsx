@@ -1,7 +1,7 @@
 import { Languages, SearchX, X } from 'lucide-react';
 import { ItemCard } from '../components/ItemCard';
 import { ComparisonTable, ScatterWidget, SentimentDonut, TopPick } from '../components/Widgets';
-import { getCategory } from '../data/mockData';
+import { categoryCount, getCategory } from '../data/mockData';
 import { chipsFor, metaForItems } from '../lib/searchEngine';
 import type { Filters, Item, QueryLang, ViewId } from '../types';
 
@@ -76,12 +76,10 @@ export function SearchView(p: Props) {
         {p.results.length === 0 ? (
           <div className="card grid place-items-center gap-3 px-6 py-14 text-center">
             <SearchX size={34} className="text-slate-500" />
-            {cat && !cat.hasData ? (
+            {cat && categoryCount(cat.id) === 0 ? (
               <>
-                <h2 className="text-base font-semibold text-white">“{cat.name}” üçün məlumat tezliklə əlavə olunacaq</h2>
-                <p className="max-w-md text-sm text-slate-400">
-                  Demo bazada hazırda avtomobillər, daşınmaz əmlak, noutbuklar və elektrik gitarlar var. Onlardan birini sol menyudan seçin.
-                </p>
+                <h2 className="text-base font-semibold text-white">“{cat.name}” kateqoriyasında hələ elan yoxdur</h2>
+                <p className="max-w-md text-sm text-slate-400">Admin paneldən elan əlavə olunanda burada görünəcək. Bu arada başqa kateqoriyanı sol menyudan seçin.</p>
               </>
             ) : (
               <>

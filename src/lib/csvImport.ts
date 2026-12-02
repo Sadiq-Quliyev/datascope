@@ -1,3 +1,4 @@
+import { getCategory } from '../data/mockData';
 import { normalize } from './searchEngine';
 import type { DataCategoryId, Item } from '../types';
 
@@ -94,7 +95,31 @@ export function parseCsv(text: string): string[][] {
 /* Dəyərlərin çevrilməsi                                               */
 /* ------------------------------------------------------------------ */
 
+/** Sıra vacibdir: əvvəlcə daha dəqiq sözlər yoxlanır. */
 const CATEGORY_WORDS: [string, DataCategoryId][] = [
+  ['video oyun', 'games'],
+  ['oyun', 'games'],
+  ['game', 'games'],
+  ['film', 'movies'],
+  ['kino', 'movies'],
+  ['eylence', 'movies'],
+  ['movie', 'movies'],
+  ['geyim', 'clothing'],
+  ['paltar', 'clothing'],
+  ['clothing', 'clothing'],
+  ['is elan', 'jobs'],
+  ['vakansiya', 'jobs'],
+  ['maas', 'jobs'],
+  ['job', 'jobs'],
+  ['universitet', 'universities'],
+  ['university', 'universities'],
+  ['restoran', 'restaurants'],
+  ['kafe', 'restaurants'],
+  ['restaurant', 'restaurants'],
+  ['seyahet', 'travel'],
+  ['tur', 'travel'],
+  ['travel', 'travel'],
+  ['aviabilet', 'travel'],
   ['cars', 'cars'],
   ['avtomobil', 'cars'],
   ['masin', 'cars'],
@@ -113,6 +138,7 @@ const CATEGORY_WORDS: [string, DataCategoryId][] = [
 function category(raw: string): DataCategoryId | null {
   const n = normalize(raw);
   if (!n) return null;
+  if (n === 'is' || n === 'iş') return 'jobs';
   const hit = CATEGORY_WORDS.find(([word]) => n === word || n.startsWith(word));
   return hit ? hit[1] : null;
 }
@@ -184,7 +210,7 @@ export function rowsFromCsv(text: string): ImportResult {
       return;
     }
     const cat = category(get('kateqoriya'));
-    if (!cat) return fail(`Kateqoriya tanınmadı: “${get('kateqoriya')}”. Yazın: Avtomobil, Əmlak, Elektronika və ya Gitara.`);
+    if (!cat) return fail(`Kateqoriya tanınmadı: “${get('kateqoriya')}”. Yazın: Avtomobil, Əmlak, Elektronika, Gitara, Oyun, Film, Geyim, İş, Universitet, Restoran və ya Səyahət.`);
     const title = get('başlıq');
     if (title.length < 3) return fail('Başlıq boşdur və ya çox qısadır.');
     const price = parseNumber(get('qiymət'));
@@ -229,7 +255,7 @@ export function rowsFromCsv(text: string): ImportResult {
         subtitle: get('qısa_təsvir'),
         brand: get('brend'),
         price,
-        priceUnit: d === 'rent' ? '/ay' : undefined,
+        priceUnit: d === 'rent' ? '/ay' : getCategory(cat)?.priceUnit,
         city,
         rating: nums.reytinq,
         reviews: Math.round(nums.rəy_sayı),

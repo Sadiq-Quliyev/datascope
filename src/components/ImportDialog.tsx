@@ -103,10 +103,10 @@ export function ImportDialog({ onClose, onImported, onToast }: Props) {
           <details className="rounded-xl border border-line px-4 py-3 text-xs text-slate-400">
             <summary className="cursor-pointer text-sm text-slate-200">Sütunları necə doldurmalı</summary>
             <ul className="mt-3 grid gap-1.5">
-              <li><b className="text-slate-200">kateqoriya</b>: Avtomobil, Əmlak, Elektronika və ya Gitara (məcburi)</li>
-              <li><b className="text-slate-200">başlıq</b>, <b className="text-slate-200">qiymət</b> (AZN, kirayədə aylıq): məcburi</li>
+              <li><b className="text-slate-200">kateqoriya</b> (məcburi): Avtomobil, Əmlak, Elektronika, Gitara, Oyun, Film, Geyim, İş, Universitet, Restoran, Səyahət</li>
+              <li><b className="text-slate-200">başlıq</b>, <b className="text-slate-200">qiymət</b> (AZN): məcburi. İş üçün aylıq maaş, universitet üçün illik təhsil haqqı, səyahət üçün nəfər başına qiymət, kirayə üçün aylıq məbləğ</li>
               <li><b className="text-slate-200">elan_növü</b>: əmlak üçün “kirayə” və ya “satılır”</li>
-              <li><b className="text-slate-200">göstərici</b>: avtomobil üçün yanacaq sərfi (L/100km), əmlak üçün sahə (m²), elektronika və gitara üçün 0–100 bal</li>
+              <li><b className="text-slate-200">göstərici</b> (istəyə görə): avtomobil: yanacaq sərfi (L/100km); əmlak: sahə (m²); elektronika, gitara: 0–100 bal; oyun: Metacritic balı; film: müddət (dəq); geyim: endirim (%); iş: işçi sayı (min nəfər); universitet: keçid balı; restoran: reytinq (0–5); səyahət: müddət (gün)</li>
               <li><b className="text-slate-200">reytinq</b> (0–5), <b className="text-slate-200">rəy_sayı</b>, <b className="text-slate-200">etibarlılıq</b> (0–100): bilinmirsə boş saxlayın, uydurma rəqəm yazmayın</li>
               <li><b className="text-slate-200">xüsusiyyətlər</b>: “Ad: dəyər; Ad: dəyər”</li>
               <li><b className="text-slate-200">açar_sözlər</b>: vergüllə; <b className="text-slate-200">üstünlüklər</b>, <b className="text-slate-200">çatışmazlıqlar</b>: nöqtəli vergüllə</li>

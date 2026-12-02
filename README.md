@@ -180,6 +180,15 @@ insert into public.admins (user_id) select id from auth.users where email = 'siz
 
 Eyni kateqoriya, başlıq və şəhərlə faylı yenidən yükləsəniz, elan təkrarlanmır, yenilənir. Reytinq, rəy sayı və etibarlılıq bilinmirsə, boş saxlayın: sayt bu halda uydurma rəqəm göstərmir.
 
+## Bütün 11 kateqoriya və açıq mənbəli məlumat
+
+Bütün kateqoriyalar (oyunlar, filmlər, geyim, iş, universitetlər, restoranlar, səyahət daxil) elan saxlaya bilir. Elanı olmayan kateqoriya menyuda “Boş” kimi görünür.
+
+1. Supabase → **SQL Editor**: `supabase/upgrade-v3.sql` faylını işə salın (bazanın kateqoriya məhdudiyyətini 11 kateqoriyaya genişləndirir).
+2. **Admin paneli → Cədvəldən yüklə** ilə `data/datascope-real-melumat.csv` faylını yükləyin: avtomobil, əmlak, iş (maaşlar), universitet və səyahət üzrə açıq mənbələrdən toplanmış 27 qeyd. Hər qeydin mənbə linki var və elan pəncərəsində “Mənbə” kimi görünür.
+
+Bu qeydlər fərdi satış elanları deyil, açıq bazar məlumatıdır (rəsmi statistika, universitetlərin və aviaşirkətlərin saytları, səfirlik icmalı). Qiymətlər dəyişə bilər, təqdimatdan əvvəl mənbə linklərindən yoxlayın.
+
 ## Qeydlər
 
 - Demo rejimdəki (və `seed.sql`-dəki) bütün elanlar, qiymətlər, reytinqlər və rəylər **nümayiş üçün uydurulmuş məlumatdır**; real bazar məlumatı deyil.

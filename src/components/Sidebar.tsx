@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { CATEGORIES } from '../data/mockData';
+import { CATEGORIES, categoryCount } from '../data/mockData';
 import type { CategoryId, ViewId } from '../types';
 import { Logo } from './Logo';
 
@@ -100,6 +100,7 @@ export function Sidebar({ view, activeCategory, compareCount, favoritesCount, is
           <ul className="space-y-0.5">
             {CATEGORIES.map((c) => {
               const active = view === 'search' && activeCategory === c.id;
+              const empty = categoryCount(c.id) === 0;
               return (
                 <li key={c.id}>
                   <button
@@ -109,10 +110,10 @@ export function Sidebar({ view, activeCategory, compareCount, favoritesCount, is
                       active ? 'bg-white/[0.06] text-white' : 'text-slate-400 hover:bg-white/[0.04] hover:text-white'
                     }`}
                   >
-                    <c.icon size={16} className={active ? 'text-sky2' : c.hasData ? 'text-slate-300' : 'text-slate-600'} />
+                    <c.icon size={16} className={active ? 'text-sky2' : !empty ? 'text-slate-300' : 'text-slate-600'} />
                     <span className="flex-1">{c.name}</span>
                     {c.niche && <span className="rounded-full border border-sky2/30 px-1.5 py-0.5 text-[10px] text-sky2">Niş</span>}
-                    {!c.hasData && <span className="text-[10px] text-slate-600">Tezliklə</span>}
+                    {empty && <span className="text-[10px] text-slate-600">Boş</span>}
                   </button>
                 </li>
               );
