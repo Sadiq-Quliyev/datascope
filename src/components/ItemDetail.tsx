@@ -5,15 +5,8 @@ import { getCategory } from '../data/mockData';
 import { fmtAZN, fmtMetric, fmtPrice } from '../lib/format';
 import type { Item, PriceAlert, Review, SessionUser } from '../types';
 import { ItemArt } from './ItemArt';
-import { Stars } from './ItemCard';
+import { Stars, hostOf } from './ItemCard';
 
-const hostOf = (url: string) => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '');
-  } catch {
-    return url;
-  }
-};
 
 interface Props {
   item: Item;
@@ -203,6 +196,11 @@ export function ItemDetail(p: Props) {
             <div className="w-full sm:w-auto sm:text-right">
               <div className="num text-2xl font-bold text-white">{fmtPrice(item)}</div>
               <div className="mt-2 flex gap-2 sm:justify-end">
+                {item.sourceUrl && (
+                  <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="btn-primary !py-1.5 text-xs">
+                    <ExternalLink size={14} /> {hostOf(item.sourceUrl)}-da aç
+                  </a>
+                )}
                 <button
                   type="button"
                   onClick={() => p.onToggleFavorite(item.id)}
