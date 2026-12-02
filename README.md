@@ -36,7 +36,7 @@ datascope-ai/
 ├─ index.html
 ├─ package.json, vite.config.ts, tsconfig.json
 ├─ tailwind.config.js, postcss.config.js
-├─ public/favicon.svg
+├─ public/favicon.svg, elan-sablonu.csv  # loqo və toplu yükləmə şablonu
 ├─ supabase/schema.sql, seed.sql  # baza sxemi və nümunə elanlar
 ├─ supabase/upgrade-v2.sql        # admin, rəylər, qiymət tarixçəsi, xəbərdarlıqlar, söhbət
 ├─ supabase/functions/ai-chat/    # Gemini-yə müraciət edən Edge Function
@@ -168,6 +168,17 @@ insert into public.admins (user_id) select id from auth.users where email = 'siz
 4. `npm install`, sonra `npm run dev`.
 
 İstəsəniz, Trendlər üçün qiymətlər hər gün avtomatik qeyd oluna bilər: `upgrade-v2.sql` faylının 4-cü bölməsindəki `cron.schedule` nümunəsinə baxın (pg_cron genişlənməsi aktiv olmalıdır).
+
+## Cədvəldən toplu elan yükləmə
+
+Çoxlu real elanı bir dəfəyə əlavə etmək üçün (admin hesabı lazımdır):
+
+1. Saytda **Admin paneli → Cədvəldən yüklə** açın və `elan-sablonu.csv` şablonunu endirin (faylı layihədə `public/elan-sablonu.csv` kimi də tapa bilərsiniz).
+2. Şablonu Excel və ya Google Sheets-də açın, hər sətrə bir elan yazın. Məcburi sütunlar: `kateqoriya` (Avtomobil, Əmlak, Elektronika, Gitara), `başlıq`, `qiymət`; əmlak üçün `elan_növü` (kirayə və ya satılır). Başlığı “NÜMUNƏ” ilə başlayan sətirlər yüklənmir.
+3. CSV kimi saxlayın: Excel-də **Fərqli saxla → CSV UTF-8** (adi “CSV” seçsəniz, Azərbaycan hərfləri pozulur), Google Sheets-də **Fayl → Endir → CSV**.
+4. Faylı pəncərədə seçin. Hansı sətirlərin hazır olduğunu və hansılarda problem olduğunu (sətir nömrəsi ilə) görəcəksiniz, sonra **Bazaya yüklə** basın.
+
+Eyni kateqoriya, başlıq və şəhərlə faylı yenidən yükləsəniz, elan təkrarlanmır, yenilənir. Reytinq, rəy sayı və etibarlılıq bilinmirsə, boş saxlayın: sayt bu halda uydurma rəqəm göstərmir.
 
 ## Qeydlər
 

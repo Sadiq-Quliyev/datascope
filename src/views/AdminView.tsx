@@ -1,6 +1,7 @@
-import { CalendarCheck, Loader2, Pencil, Plus, Search, ShieldAlert, Trash2, X } from 'lucide-react';
+import { CalendarCheck, FileSpreadsheet, Loader2, Pencil, Plus, Search, ShieldAlert, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
+import { ImportDialog } from '../components/ImportDialog';
 import { EmptyNote, Panel } from '../components/Widgets';
 import { DATA_CATEGORIES, ITEMS, getCategory, getItem } from '../data/mockData';
 import { deleteListing, deleteReview, saveListing, snapshotPrices } from '../lib/api';
@@ -275,6 +276,7 @@ export function AdminView({ isAdmin, live, dbEmpty, signedIn, reviews, dataVersi
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [snapBusy, setSnapBusy] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const rows = useMemo(() => {
     const q = normalize(filter);
@@ -354,6 +356,9 @@ export function AdminView({ isAdmin, live, dbEmpty, signedIn, reviews, dataVersi
         <button type="button" className="btn-ghost" onClick={snapshot} disabled={snapBusy} title="Trendlər səhifəsi bu qeydlərdən qurulur">
           {snapBusy ? <Loader2 size={16} className="animate-spin" /> : <CalendarCheck size={16} className="text-good" />}
           Bugünkü qiymətləri qeyd et
+        </button>
+        <button type="button" className="btn-ghost" onClick={() => setImportOpen(true)}>
+          <FileSpreadsheet size={16} className="text-sky2" /> Cədvəldən yüklə
         </button>
         <button type="button" className="btn-primary" onClick={() => setEditing('new')}>
           <Plus size={16} /> Yeni elan
@@ -444,6 +449,7 @@ export function AdminView({ isAdmin, live, dbEmpty, signedIn, reviews, dataVersi
         )}
       </Panel>
 
+      {importOpen && <ImportDialog onClose={() => setImportOpen(false)} onImported={onChanged} onToast={onToast} />}
       {editing && <ListingForm item={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={onChanged} />}
     </div>
   );

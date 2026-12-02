@@ -270,3 +270,18 @@ export async function clearChat(userId: string): Promise<void> {
   if (!supabase) return;
   await supabase.from('chat_messages').delete().eq('user_id', userId);
 }
+
+/** Cədvəldən gələn elanları bazaya yazır: eyni id varsa yenilənir, yoxdursa əlavə olunur. */
+export async function importListings(rows: { item: Item; sourceUrl: string | null }[], onProgress?: (done: number) => void): Promise<number> {
+  if (!supabase) throw new Error('Baza qoşulmayıb');
+  const CHUNK = 200;
+  let done = 0;
+  for (let i = 0; i < rows.length; i += CHUNK) {
+    const batch = rows.slice(i, i + CHUNK).map((r) => ({ ...itemToRow(r.item), source: 'csv', source_url: r.sourceUrl }));
+    const { error } = await supabase.from('listings').upsert(batch, { onConflict: 'id' });
+    if (error) throw new Error(`${done} elan yazıldı, sonra xəta: ${friendly(error.message)}`);
+    done += batch.length;
+    onProgress?.(done);
+  }
+  return done;
+}
