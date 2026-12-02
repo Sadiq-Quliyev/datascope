@@ -11,3 +11,6 @@ createRoot(document.getElementById('root') as HTMLElement).render(
     </ErrorBoundary>
   </StrictMode>,
 );
+
+// Sayt çəkildi: index.html-dəki açılış ekranı yox olsun
+requestAnimationFrame(() => (window as Window & { __hideSplash?: () => void }).__hideSplash?.());
