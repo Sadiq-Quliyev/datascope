@@ -1,7 +1,6 @@
 import {
   BarChart3,
   Bot,
-  Crown,
   Heart,
   Home,
   MessageSquareQuote,
@@ -122,15 +121,6 @@ export function Sidebar({ view, activeCategory, compareCount, favoritesCount, is
         </div>
 
         <div className="mt-auto space-y-3 p-4">
-          <div className="rounded-2xl border border-sky2/25 bg-gradient-to-br from-brand/25 via-panel to-panel p-4">
-            <div className="flex items-center gap-2 text-sm font-semibold text-white">
-              <Crown size={16} className="text-rate" /> DataScope AI Pro
-            </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-400">Limitsiz dərin araşdırma, qiymət xəbərdarlıqları və hesabatların ixracı.</p>
-            <button type="button" className="btn-primary mt-3 w-full !py-2 text-xs" onClick={() => onToast('Pro plan hələ aktiv deyil')}>
-              Pro-ya keç
-            </button>
-          </div>
           <div className="flex items-center gap-3 rounded-xl border border-line px-3 py-2.5">
             <div className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-brand to-sky2 text-xs font-bold uppercase text-white">
               {userEmail ? userEmail.charAt(0) : 'Q'}
