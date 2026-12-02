@@ -20,7 +20,7 @@ export function MobileNav({ view, favoritesCount, onNavigate, onMenu }: Props) {
   return (
     <nav
       aria-label="Əsas naviqasiya"
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-[#070D1E]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden print:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-night/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden print:hidden"
     >
       <ul className="grid grid-cols-5">
         {ITEMS.map((it) => {

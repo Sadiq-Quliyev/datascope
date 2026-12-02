@@ -4,13 +4,14 @@ export default {
   theme: {
     extend: {
       colors: {
-        night: '#060B19',
-        panel: '#0D1528',
-        line: '#1E293B',
+        // Rənglər CSS dəyişənlərindədir (src/index.css): açıq və tünd tema bunları dəyişir
+        night: 'rgb(var(--c-night) / <alpha-value>)',
+        panel: 'rgb(var(--c-panel) / <alpha-value>)',
+        line: 'rgb(var(--c-line) / <alpha-value>)',
         brand: '#2563EB',
-        sky2: '#38BDF8',
-        good: '#10B981',
-        rate: '#F59E0B',
+        sky2: 'rgb(var(--c-sky2) / <alpha-value>)',
+        good: 'rgb(var(--c-good) / <alpha-value>)',
+        rate: 'rgb(var(--c-rate) / <alpha-value>)',
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', 'Segoe UI', 'Roboto', 'sans-serif'],

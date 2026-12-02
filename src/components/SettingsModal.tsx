@@ -1,8 +1,8 @@
-import { Bell, Database, KeyRound, Loader2, LogOut, MapPin, Search, Trash2, X } from 'lucide-react';
+import { Bell, Database, KeyRound, Loader2, LogOut, MapPin, Monitor, Moon, Palette, Search, Sun, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { COUNTRIES } from '../data/mockData';
-import type { Settings } from '../lib/settings';
+import type { Settings, Theme } from '../lib/settings';
 import { supabase } from '../lib/supabase';
 
 interface Props {
@@ -76,7 +76,8 @@ function ClearRow({ label, count, unit, onClear }: { label: string; count: numbe
   );
 }
 
-function PasswordForm({ onToast }: { onToast: (text: string) => void }) {
+function PasswordForm({ email, onToast }: { email: string; onToast: (text: string) => void }) {
+  const [current, setCurrent] = useState('');
   const [password, setPassword] = useState('');
   const [repeat, setRepeat] = useState('');
   const [busy, setBusy] = useState(false);
@@ -84,17 +85,27 @@ function PasswordForm({ onToast }: { onToast: (text: string) => void }) {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (password.length < 6) return setError('Şifrə ən azı 6 simvol olmalıdır.');
-    if (password !== repeat) return setError('Şifrələr eyni deyil.');
+    if (!current) return setError('Hazırkı şifrəni yazın.');
+    if (password.length < 6) return setError('Yeni şifrə ən azı 6 simvol olmalıdır.');
+    if (password !== repeat) return setError('Yeni şifrələr eyni deyil.');
+    if (password === current) return setError('Yeni şifrə köhnəsindən fərqli olmalıdır.');
     if (!supabase) return setError('Baza qoşulmayıb.');
     setBusy(true);
     setError(null);
+    // Hazırkı şifrəni yoxlayırıq: eyni e-poçtla yenidən daxil olmaq alınmırsa, şifrə səhvdir
+    const check = await supabase.auth.signInWithPassword({ email, password: current });
+    if (check.error) {
+      setBusy(false);
+      setError(/invalid login credentials/i.test(check.error.message) ? 'Hazırkı şifrə yanlışdır.' : `Alınmadı: ${check.error.message}`);
+      return;
+    }
     const { error: err } = await supabase.auth.updateUser({ password });
     setBusy(false);
     if (err) {
       setError(/different from the old/i.test(err.message) ? 'Yeni şifrə köhnəsindən fərqli olmalıdır.' : `Alınmadı: ${err.message}`);
       return;
     }
+    setCurrent('');
     setPassword('');
     setRepeat('');
     onToast('Şifrə dəyişdirildi');
@@ -103,10 +114,18 @@ function PasswordForm({ onToast }: { onToast: (text: string) => void }) {
   return (
     <form onSubmit={submit} className="grid gap-2 rounded-xl border border-line px-3 py-3" noValidate>
       <span className="text-sm text-slate-200">Şifrəni dəyiş</span>
+      <input
+        type="password"
+        value={current}
+        onChange={(e) => setCurrent(e.target.value)}
+        placeholder="Hazırkı şifrə"
+        autoComplete="current-password"
+        className="field !py-1.5"
+      />
       <div className="flex flex-wrap gap-2">
         <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Yeni şifrə" autoComplete="new-password" className="field min-w-[140px] flex-1 !py-1.5" />
         <input type="password" value={repeat} onChange={(e) => setRepeat(e.target.value)} placeholder="Təkrar" autoComplete="new-password" className="field min-w-[140px] flex-1 !py-1.5" />
-        <button type="submit" className="btn-primary !py-1.5 text-xs" disabled={busy || !password}>
+        <button type="submit" className="btn-primary !py-1.5 text-xs" disabled={busy || !current || !password}>
           {busy ? <Loader2 size={14} className="animate-spin" /> : <KeyRound size={14} />} Saxla
         </button>
       </div>
@@ -118,6 +137,12 @@ function PasswordForm({ onToast }: { onToast: (text: string) => void }) {
     </form>
   );
 }
+
+const THEMES: { id: Theme; label: string; icon: ReactNode }[] = [
+  { id: 'dark', label: 'Tünd', icon: <Moon size={18} /> },
+  { id: 'light', label: 'Açıq', icon: <Sun size={18} /> },
+  { id: 'system', label: 'Cihaza uyğun', icon: <Monitor size={18} /> },
+];
 
 export function SettingsModal(p: Props) {
   const { settings: s, onChange, onClose } = p;
@@ -142,6 +167,26 @@ export function SettingsModal(p: Props) {
         </header>
 
         <div className="scroll-thin grid flex-1 gap-6 overflow-y-auto px-5 py-5">
+          <Section icon={<Palette size={14} />} title="Görünüş">
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Tema">
+              {THEMES.map(({ id, label, icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={s.theme === id}
+                  onClick={() => onChange({ theme: id })}
+                  className={`flex flex-col items-center gap-1.5 rounded-xl border px-3 py-3 text-xs transition ${
+                    s.theme === id ? 'border-sky2/60 bg-sky2/10 text-sky2' : 'border-line text-slate-300 hover:border-sky2/40'
+                  }`}
+                >
+                  {icon}
+                  {label}
+                </button>
+              ))}
+            </div>
+          </Section>
+
           <Section icon={<MapPin size={14} />} title="Məkan">
             <div className="grid grid-cols-2 gap-2">
               <label className="grid gap-1 text-xs text-slate-400">
@@ -204,7 +249,7 @@ export function SettingsModal(p: Props) {
                   <span className="text-xs text-slate-500">E-poçt</span>
                   <div className="truncate">{p.userEmail}</div>
                 </div>
-                <PasswordForm onToast={p.onToast} />
+                <PasswordForm email={p.userEmail} onToast={p.onToast} />
                 <button
                   type="button"
                   className="btn-ghost justify-start"

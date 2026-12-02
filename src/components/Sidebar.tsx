@@ -50,7 +50,7 @@ export function Sidebar({ view, activeCategory, compareCount, favoritesCount, is
     <>
       {open && <button type="button" aria-label="Menyunu bağla" className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={onClose} />}
       <aside
-        className={`scroll-thin fixed inset-y-0 left-0 z-40 print:hidden flex w-[264px] flex-col overflow-y-auto border-r border-line bg-[#070D1E]/95 backdrop-blur-md transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+        className={`scroll-thin fixed inset-y-0 left-0 z-40 print:hidden flex w-[264px] flex-col overflow-y-auto border-r border-line bg-night/95 backdrop-blur-md transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >

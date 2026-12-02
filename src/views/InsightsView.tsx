@@ -53,7 +53,7 @@ const SERIES: { key: DataCategoryId; color: string }[] = [
 const filledCategories = () => DATA_CATEGORIES.filter((id) => ITEMS.some((i) => i.category === id));
 
 const axisTick = { fill: '#94A3B8', fontSize: 11 };
-const tipStyle = { background: '#060B19', border: '1px solid #1E293B', borderRadius: 12, fontSize: 12, color: '#E2E8F0' };
+const tipStyle = { background: 'rgb(var(--c-panel))', border: '1px solid rgb(var(--c-line))', borderRadius: 12, fontSize: 12, color: 'rgb(var(--c-text))' };
 
 function CategoryTabs({ value, onChange }: { value: DataCategoryId; onChange: (v: DataCategoryId) => void }) {
   return (

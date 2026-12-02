@@ -24,7 +24,7 @@ import {
 import type { StoredMessage } from './lib/api';
 import { fmtPrice } from './lib/format';
 import { OpenItemContext } from './lib/itemContext';
-import { SettingsContext, loadSettings, saveSettings } from './lib/settings';
+import { SettingsContext, applyTheme, loadSettings, saveSettings } from './lib/settings';
 import type { Settings } from './lib/settings';
 import { EMPTY_FILTERS, parseQuery, rebuildIndex, removeChip, runSearch } from './lib/searchEngine';
 import { configError, supabase } from './lib/supabase';
@@ -110,6 +110,16 @@ export default function App() {
   const pendingCompare = useRef<string[]>(readCompareParam());
 
   const userId = user?.id ?? null;
+
+  // Tema: "cihaza uyğun" seçilibsə, cihazın teması dəyişəndə də yenilənir
+  useEffect(() => {
+    applyTheme(settings.theme);
+    if (settings.theme !== 'system') return;
+    const mq = window.matchMedia('(prefers-color-scheme: light)');
+    const onChange = () => applyTheme('system');
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, [settings.theme]);
 
   useEffect(() => save(RECENT_KEY, recent), [recent]);
   useEffect(() => {

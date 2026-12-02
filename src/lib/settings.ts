@@ -1,8 +1,12 @@
 import { createContext, useContext } from 'react';
 import { COUNTRIES } from '../data/mockData';
 
+export type Theme = 'dark' | 'light' | 'system';
+
 /** İstifadəçinin bu brauzerdə saxlanan tənzimləmələri. */
 export interface Settings {
+  /** Görünüş: tünd, açıq və ya cihazın temasına uyğun */
+  theme: Theme;
   country: string;
   city: string;
   /** Elanın mənbəsi varsa (turbo.az və s.), kartdakı şəkil və başlıq birbaşa həmin saytı açsın */
@@ -16,6 +20,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  theme: 'dark',
   country: COUNTRIES[0].name,
   city: COUNTRIES[0].cities[0],
   openSource: true,
@@ -47,6 +52,13 @@ export function saveSettings(s: Settings): void {
   } catch {
     /* yaddaş əlçatan deyilsə, tənzimləmələr yalnız bu sessiyada qalır */
   }
+}
+
+/** Temanı səhifəyə tətbiq edir (index.html-dəki ilkin skript də eyni qaydanı işlədir). */
+export function applyTheme(theme: Theme): void {
+  const light = theme === 'light' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches);
+  document.documentElement.classList.toggle('light', light);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#F1F5F9' : '#060B19');
 }
 
 export const SettingsContext = createContext<Settings>(DEFAULT_SETTINGS);
