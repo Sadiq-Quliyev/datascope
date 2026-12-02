@@ -2,6 +2,7 @@ import { Award, Check, ExternalLink, Heart, Info, MapPin, Star } from 'lucide-re
 import type { Item } from '../types';
 import { fmtAZN } from '../lib/format';
 import { useOpenItem } from '../lib/itemContext';
+import { useSettings } from '../lib/settings';
 import { ItemArt } from './ItemArt';
 
 interface Props {
@@ -35,8 +36,9 @@ export function hostOf(url: string): string {
 
 export function ItemCard({ item, badge, favorite, compared, compareDisabled, onToggleFavorite, onToggleCompare, compact }: Props) {
   const openItem = useOpenItem();
-  // Elanın mənbəsi varsa (məs. turbo.az), şəkil və başlıq həmin səhifəni yeni pəncərədə açır
-  const source = item.sourceUrl;
+  const { openSource } = useSettings();
+  // Elanın mənbəsi varsa (məs. turbo.az), şəkil və başlıq həmin səhifəni yeni pəncərədə açır (tənzimləmələrdən söndürülə bilər)
+  const source = openSource ? item.sourceUrl : undefined;
   return (
     <article className={`card card-hover group flex flex-col overflow-hidden ${compared ? 'border-sky2/60 shadow-glow' : ''}`}>
       <div className={`relative ${compact ? 'h-24' : 'h-36'}`}>

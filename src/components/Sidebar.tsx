@@ -42,10 +42,10 @@ interface Props {
   onClose: () => void;
   onNavigate: (view: ViewId) => void;
   onCategory: (id: CategoryId) => void;
-  onToast: (text: string) => void;
+  onSettings: () => void;
 }
 
-export function Sidebar({ view, activeCategory, compareCount, favoritesCount, isAdmin, userEmail, live, open, onSignIn, onClose, onNavigate, onCategory, onToast }: Props) {
+export function Sidebar({ view, activeCategory, compareCount, favoritesCount, isAdmin, userEmail, live, open, onSignIn, onClose, onNavigate, onCategory, onSettings }: Props) {
   return (
     <>
       {open && <button type="button" aria-label="Menyunu bağla" className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={onClose} />}
@@ -138,7 +138,7 @@ export function Sidebar({ view, activeCategory, compareCount, favoritesCount, is
                 {live ? 'Canlı baza' : 'Demo məlumat'}
               </div>
             </div>
-            <button type="button" className="rounded-lg p-1.5 text-slate-400 hover:text-white" aria-label="Tənzimləmələr" onClick={() => onToast('Tənzimləmələr hələ mövcud deyil')}>
+            <button type="button" className="rounded-lg p-1.5 text-slate-400 hover:text-white" aria-label="Tənzimləmələr" onClick={onSettings} title="Tənzimləmələr">
               <Settings size={16} />
             </button>
           </div>

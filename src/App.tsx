@@ -3,6 +3,7 @@ import { AuthModal } from './components/AuthModal';
 import { Header } from './components/Header';
 import { ItemDetail } from './components/ItemDetail';
 import { MobileNav } from './components/MobileNav';
+import { SettingsModal } from './components/SettingsModal';
 import { Sidebar } from './components/Sidebar';
 import { COUNTRIES, getCategory, getItem, replaceItems } from './data/mockData';
 import {
@@ -23,6 +24,8 @@ import {
 import type { StoredMessage } from './lib/api';
 import { fmtPrice } from './lib/format';
 import { OpenItemContext } from './lib/itemContext';
+import { SettingsContext, loadSettings, saveSettings } from './lib/settings';
+import type { Settings } from './lib/settings';
 import { EMPTY_FILTERS, parseQuery, rebuildIndex, removeChip, runSearch } from './lib/searchEngine';
 import { configError, supabase } from './lib/supabase';
 import type { CategoryId, ChatMessage, Filters, Item, PriceAlert, PricePoint, QueryLang, Review, SessionUser, ViewId } from './types';
@@ -75,8 +78,10 @@ function readCompareParam(): string[] {
 export default function App() {
   const [view, setView] = useState<ViewId>('home');
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [country, setCountry] = useState(COUNTRIES[0].name);
-  const [city, setCity] = useState(COUNTRIES[0].cities[0]);
+  const [settings, setSettings] = useState<Settings>(loadSettings);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [country, setCountry] = useState(settings.country);
+  const [city, setCity] = useState(settings.city);
 
   const [query, setQuery] = useState('');
   const [lang, setLang] = useState<QueryLang>('az');
@@ -128,11 +133,11 @@ export default function App() {
   }, [reviews]);
   const notifications = useMemo(
     () =>
-      alerts
+      (settings.alertNotifications ? alerts : [])
         .map((a) => ({ a, item: getItem(a.itemId) }))
         .filter((x): x is { a: PriceAlert; item: Item } => Boolean(x.item) && x.item!.price <= x.a.targetPrice)
         .map(({ item }) => ({ id: item.id, text: `“${item.title}” qiyməti hədəfinizə düşdü: indi ${fmtPrice(item)}` })),
-    [alerts, dataVersion],
+    [alerts, dataVersion, settings.alertNotifications],
   );
 
   const showToast = useCallback((text: string) => {
@@ -248,16 +253,37 @@ export default function App() {
     setQuery(text);
     setLang(parsed.lang);
     setUnderstood(parsed.understood);
-    setFilters(parsed.filters);
-    setRecent((list) => [text, ...list.filter((q) => q !== text)].slice(0, 6));
+    setFilters(settings.cheapFirst && parsed.filters.cheapFirst === undefined ? { ...parsed.filters, cheapFirst: true } : parsed.filters);
+    if (settings.saveHistory) setRecent((list) => [text, ...list.filter((q) => q !== text)].slice(0, 6));
     navigate('search');
   };
 
   const openCategory = (id: CategoryId) => {
     setQuery('');
     setUnderstood(true);
-    setFilters({ category: id, terms: [] });
+    setFilters({ category: id, terms: [], ...(settings.cheapFirst ? { cheapFirst: true } : {}) });
     navigate('search');
+  };
+
+  /** Tənzimləməni dəyişir və brauzerdə saxlayır. */
+  const updateSettings = (patch: Partial<Settings>) => {
+    setSettings((s) => {
+      const next = { ...s, ...patch };
+      saveSettings(next);
+      return next;
+    });
+    if (patch.country) setCountry(patch.country);
+    if (patch.city) setCity(patch.city);
+    if (patch.saveHistory === false) setRecent([]);
+  };
+
+  const clearFavorites = () => {
+    const ids = favorites;
+    setFavorites([]);
+    if (user) {
+      Promise.all(ids.map((id) => setFavorite(user.id, id, false))).catch(() => showToast('Seçilmişlərin bir hissəsini silmək alınmadı'));
+    }
+    showToast('Seçilmişlər təmizləndi');
   };
 
   const quick = (next: Filters, label: string) => {
@@ -278,11 +304,13 @@ export default function App() {
     const first = COUNTRIES.find((c) => c.name === name)?.cities[0] ?? city;
     setCountry(name);
     setCity(first);
+    updateSettings({ country: name, city: first });
     setFilters((f) => ({ ...f, city: first }));
   };
 
   const changeCity = (name: string) => {
     setCity(name);
+    updateSettings({ city: name });
     setFilters((f) => ({ ...f, city: name }));
     showToast(`Şəhər süzgəci: ${name}`);
   };
@@ -339,6 +367,7 @@ export default function App() {
   const openItem = openId ? getItem(openId) : undefined;
 
   return (
+    <SettingsContext.Provider value={settings}>
     <OpenItemContext.Provider value={setOpenId}>
       <div className="flex min-h-screen">
         <Sidebar
@@ -354,7 +383,7 @@ export default function App() {
           onClose={() => setSidebarOpen(false)}
           onNavigate={navigate}
           onCategory={openCategory}
-          onToast={showToast}
+          onSettings={() => setSettingsOpen(true)}
         />
 
         <div className="flex min-w-0 flex-1 flex-col">
@@ -511,6 +540,27 @@ export default function App() {
         )}
 
         {authOpen && <AuthModal onClose={() => setAuthOpen(false)} onToast={showToast} />}
+        {settingsOpen && (
+          <SettingsModal
+            settings={settings}
+            userEmail={user?.email ?? null}
+            counts={{ recent: recent.length, chat: messages.length, favorites: favorites.length }}
+            onChange={updateSettings}
+            onClearRecent={() => {
+              setRecent([]);
+              showToast('Axtarış tarixçəsi təmizləndi');
+            }}
+            onClearChat={() => {
+              clearMessages();
+              showToast('AI söhbət tarixçəsi təmizləndi');
+            }}
+            onClearFavorites={clearFavorites}
+            onSignIn={() => setAuthOpen(true)}
+            onSignOut={signOut}
+            onClose={() => setSettingsOpen(false)}
+            onToast={showToast}
+          />
+        )}
 
         {toast && (
           <div
@@ -522,5 +572,6 @@ export default function App() {
         )}
       </div>
     </OpenItemContext.Provider>
+    </SettingsContext.Provider>
   );
 }
