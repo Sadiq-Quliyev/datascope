@@ -111,7 +111,7 @@ html.light .field {
 }
 
 /* Rəngli fon üzərindəki ağ yazı (düymələr, avatar, nişanlar) ağ qalır */
-html.light .text-white:not([class*='from-brand ']):not([class*='bg-rose-500 ']):not([class*='bg-good ']):not([class*='bg-brand']) {
+html.light [class~='text-white']:not([class*='from-brand ']):not([class*='bg-rose-500 ']):not([class*='bg-good ']):not([class*='bg-brand']) {
   color: #0f172a;
 }
 html.light .text-slate-100 { color: #0f172a; }
@@ -129,7 +129,7 @@ html.light .\!text-rose-300 { color: #e11d48 !important; }
 html.light .text-emerald-300 { color: #047857; }
 
 /* Hover vəziyyətləri yuxarıdakılardan güclü olmalıdır */
-html.light .hover\:text-white:hover,
+html.light [class~='hover:text-white']:hover,
 html.light .group:hover .group-hover\:text-white { color: #0f172a; }
 html.light .hover\:text-rose-300:hover,
 html.light .hover\:\!text-rose-300:hover { color: #e11d48 !important; }
@@ -156,3 +156,113 @@ html.light .hover\:bg-white\/\[0\.04\]:hover { background-color: rgb(15 23 42 / 
 html.light .hover\:text-slate-400:hover { color: #475569; }
 html.light .hover\:text-rose-400:hover { color: #e11d48; }
 html.light .\!text-white { color: #0f172a !important; }
+
+/* ------------------------------------------------------------------ */
+/* Giriş ekranı animasiyaları                                          */
+/* ------------------------------------------------------------------ */
+
+@keyframes auth-aurora {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33% { transform: translate(60px, -40px) scale(1.15); }
+  66% { transform: translate(-40px, 30px) scale(0.92); }
+}
+@keyframes auth-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-12px); }
+}
+@keyframes auth-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes auth-shimmer {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+@keyframes auth-shake {
+  10%, 90% { transform: translateX(-1px); }
+  20%, 80% { transform: translateX(3px); }
+  30%, 50%, 70% { transform: translateX(-6px); }
+  40%, 60% { transform: translateX(6px); }
+}
+@keyframes auth-pop {
+  0% { transform: scale(0.3); opacity: 0; }
+  60% { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); }
+}
+@keyframes auth-draw {
+  from { stroke-dashoffset: 700; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes auth-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes auth-grid-move {
+  to { background-position: 44px 44px, 44px 44px; }
+}
+@keyframes auth-orbit {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(6deg); }
+}
+@keyframes auth-sheen {
+  0% { transform: translateX(-120%) skewX(-20deg); }
+  60%, 100% { transform: translateX(220%) skewX(-20deg); }
+}
+
+.auth-backdrop { animation: auth-fade 0.35s ease-out both; }
+.auth-in { animation: auth-in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.auth-shake { animation: auth-shake 0.45s ease-in-out both; }
+.auth-pop { animation: auth-pop 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.auth-float { animation: auth-float 6s ease-in-out infinite; }
+.auth-orbit { animation: auth-orbit 5s ease-in-out infinite; }
+.auth-card { animation: auth-float 6s ease-in-out infinite, auth-in 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.auth-tab-on { color: #fff; }
+
+.auth-blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(70px);
+  opacity: 0.5;
+  pointer-events: none;
+  animation: auth-aurora 16s ease-in-out infinite;
+}
+.auth-blob-2 { animation-duration: 20s; animation-delay: -6s; }
+.auth-blob-3 { animation-duration: 24s; animation-delay: -12s; opacity: 0.3; }
+.auth-blob-soft { opacity: 0.22; }
+html.light .auth-blob-soft { opacity: 0.16; }
+
+.auth-grid {
+  background-image:
+    linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+  background-size: 44px 44px;
+  -webkit-mask-image: radial-gradient(ellipse at 50% 45%, #000 35%, transparent 75%);
+  mask-image: radial-gradient(ellipse at 50% 45%, #000 35%, transparent 75%);
+  animation: auth-grid-move 18s linear infinite;
+}
+
+.auth-shimmer-text {
+  background: linear-gradient(90deg, #38bdf8, #818cf8, #34d399, #38bdf8);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: auth-shimmer 4s linear infinite;
+}
+
+.auth-draw {
+  stroke-dasharray: 700;
+  animation: auth-draw 2.4s cubic-bezier(0.4, 0, 0.2, 1) 0.3s both;
+}
+.auth-area { animation: auth-fade 1.2s ease-out 1.2s both; }
+
+/* Düymədən keçən parıltı */
+.auth-cta { position: relative; overflow: hidden; }
+.auth-cta::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  animation: auth-sheen 3.2s ease-in-out 1s infinite;
+}

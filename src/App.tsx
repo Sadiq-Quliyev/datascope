@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthModal } from './components/AuthModal';
+import type { AuthMode } from './components/AuthModal';
 import { Header } from './components/Header';
 import { ItemDetail } from './components/ItemDetail';
 import { MobileNav } from './components/MobileNav';
@@ -100,6 +101,7 @@ export default function App() {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<AuthMode>('signin');
   /** Canlı baza ilə əlaqə quruldu (cədvəl boş olsa belə). */
   const [live, setLive] = useState(false);
   const [dbEmpty, setDbEmpty] = useState(false);
@@ -219,7 +221,14 @@ export default function App() {
     if (!supabase) return;
     const toUser = (u: { id: string; email?: string } | null | undefined) => (u ? { id: u.id, email: u.email ?? 'istifadəçi' } : null);
     supabase.auth.getSession().then(({ data }) => setUser(toUser(data.session?.user)));
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => setUser(toUser(session?.user)));
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      setUser(toUser(session?.user));
+      // E-poçtdakı şifrə bərpası linkindən gələndə yeni şifrə formu açılır
+      if (event === 'PASSWORD_RECOVERY') {
+        setAuthMode('recover');
+        setAuthOpen(true);
+      }
+    });
     return () => sub.subscription.unsubscribe();
   }, []);
 
@@ -549,7 +558,16 @@ export default function App() {
           />
         )}
 
-        {authOpen && <AuthModal onClose={() => setAuthOpen(false)} onToast={showToast} />}
+        {authOpen && (
+          <AuthModal
+            initialMode={authMode}
+            onClose={() => {
+              setAuthOpen(false);
+              setAuthMode('signin');
+            }}
+            onToast={showToast}
+          />
+        )}
         {settingsOpen && (
           <SettingsModal
             settings={settings}
