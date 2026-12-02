@@ -1,6 +1,7 @@
-import { CalendarCheck, Loader2, Pencil, Plus, Search, ShieldAlert, Trash2, X } from 'lucide-react';
+import { CalendarCheck, FileSpreadsheet, Loader2, Pencil, Plus, Search, ShieldAlert, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
+import { ImportDialog } from '../components/ImportDialog';
 import { EmptyNote, Panel } from '../components/Widgets';
 import { DATA_CATEGORIES, ITEMS, getCategory, getItem } from '../data/mockData';
 import { deleteListing, deleteReview, saveListing, snapshotPrices } from '../lib/api';
@@ -42,6 +43,7 @@ interface Draft {
   tags: string;
   pros: string;
   cons: string;
+  sourceUrl: string;
 }
 
 const lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
@@ -64,6 +66,7 @@ function toDraft(item: Item | null): Draft {
     tags: item ? item.tags.join(', ') : '',
     pros: item ? item.pros.join('\n') : '',
     cons: item ? item.cons.join('\n') : '',
+    sourceUrl: item?.sourceUrl ?? '',
   };
 }
 
@@ -79,6 +82,7 @@ function validate(d: Draft): string | null {
   if (d.rating && !(Number(d.rating) >= 0 && Number(d.rating) <= 5)) return 'Reytinq 0 ilə 5 arasında olmalıdır.';
   if (d.reliability && !(Number(d.reliability) >= 0 && Number(d.reliability) <= 100)) return 'Etibarlılıq balı 0 ilə 100 arasında olmalıdır.';
   if (d.category === 'realestate' && !d.deal) return 'Əmlak üçün elan növünü seçin: kirayə və ya satılır.';
+  if (d.sourceUrl.trim() && !/^https?:\/\//i.test(d.sourceUrl.trim())) return 'Mənbə linki https:// ilə başlamalıdır.';
   const badSpec = lines(d.specs).find((l) => !l.includes(':'));
   if (badSpec) return `Xüsusiyyət sətri “Ad: dəyər” formasında olmalıdır: “${badSpec}”.`;
   return null;
@@ -94,7 +98,7 @@ function fromDraft(d: Draft, existing: Item | null): Item {
     subtitle: d.subtitle.trim(),
     brand: d.brand.trim(),
     price: n(d.price),
-    priceUnit: deal === 'rent' ? '/ay' : undefined,
+    priceUnit: deal === 'rent' ? '/ay' : getCategory(d.category)?.priceUnit,
     city: d.city.trim(),
     rating: n(d.rating),
     reviews: Math.round(n(d.reviews)),
@@ -111,6 +115,7 @@ function fromDraft(d: Draft, existing: Item | null): Item {
     hue: existing?.hue ?? Math.floor(Math.random() * 360),
     deal,
     rooms: d.category === 'realestate' && d.rooms ? Number(d.rooms) : undefined,
+    sourceUrl: d.sourceUrl.trim() || undefined,
   };
 }
 
@@ -202,7 +207,7 @@ function ListingForm({ item, onClose, onSaved }: { item: Item | null; onClose: (
           <Field label={d.category === 'realestate' ? 'Rayon' : 'Brend'}>
             <input value={d.brand} onChange={set('brand')} className="field" />
           </Field>
-          <Field label="Qiymət (AZN)" hint={d.deal === 'rent' ? 'aylıq' : undefined}>
+          <Field label={`${meta?.priceLabel ?? 'Qiymət'} (AZN${meta?.priceUnit ?? ''})`} hint={d.deal === 'rent' ? 'aylıq' : undefined}>
             <input value={d.price} onChange={set('price')} inputMode="decimal" required className="field num" />
           </Field>
           {d.category === 'realestate' && (
@@ -243,6 +248,9 @@ function ListingForm({ item, onClose, onSaved }: { item: Item | null; onClose: (
           <Field label="Çatışmazlıqlar" hint="hər sətirdə biri">
             <textarea value={d.cons} onChange={set('cons')} rows={3} className="field" />
           </Field>
+          <Field label="Mənbə linki" hint="məlumat haradan götürülüb" wide>
+            <input value={d.sourceUrl} onChange={set('sourceUrl')} className="field" placeholder="https://..." inputMode="url" />
+          </Field>
         </div>
 
         <footer className="flex flex-wrap items-center gap-3 border-t border-line px-5 py-4">
@@ -275,6 +283,7 @@ export function AdminView({ isAdmin, live, dbEmpty, signedIn, reviews, dataVersi
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [snapBusy, setSnapBusy] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const rows = useMemo(() => {
     const q = normalize(filter);
@@ -354,6 +363,9 @@ export function AdminView({ isAdmin, live, dbEmpty, signedIn, reviews, dataVersi
         <button type="button" className="btn-ghost" onClick={snapshot} disabled={snapBusy} title="Trendlər səhifəsi bu qeydlərdən qurulur">
           {snapBusy ? <Loader2 size={16} className="animate-spin" /> : <CalendarCheck size={16} className="text-good" />}
           Bugünkü qiymətləri qeyd et
+        </button>
+        <button type="button" className="btn-ghost" onClick={() => setImportOpen(true)}>
+          <FileSpreadsheet size={16} className="text-sky2" /> Cədvəldən yüklə
         </button>
         <button type="button" className="btn-primary" onClick={() => setEditing('new')}>
           <Plus size={16} /> Yeni elan
@@ -444,6 +456,7 @@ export function AdminView({ isAdmin, live, dbEmpty, signedIn, reviews, dataVersi
         )}
       </Panel>
 
+      {importOpen && <ImportDialog onClose={() => setImportOpen(false)} onImported={onChanged} onToast={onToast} />}
       {editing && <ListingForm item={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={onChanged} />}
     </div>
   );

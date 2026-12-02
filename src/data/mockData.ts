@@ -17,8 +17,6 @@ import type { CategoryId, CategoryMeta, DataCategoryId, Item, Review } from '../
 /* Kateqoriyalar                                                       */
 /* ------------------------------------------------------------------ */
 
-const soon = { hasData: false, metricLabel: 'Reytinq', metricUnit: '', lowerIsBetter: false, scatterTitle: 'Qiymət vs Reytinq' };
-
 export const CATEGORIES: CategoryMeta[] = [
   {
     id: 'cars',
@@ -42,9 +40,39 @@ export const CATEGORIES: CategoryMeta[] = [
     lowerIsBetter: false,
     scatterTitle: 'Qiymət vs Sahə',
   },
-  { id: 'games', name: 'Video oyunlar', description: 'Konsol və kompüter oyunları, qiymət və rəylər', icon: Gamepad2, ...soon },
-  { id: 'movies', name: 'Filmlər və əyləncə', description: 'Filmlər, seriallar və tədbirlər', icon: Film, ...soon },
-  { id: 'clothing', name: 'Geyim', description: 'Brendlər, ölçülər və mövsüm endirimləri', icon: Shirt, ...soon },
+  {
+    id: 'games',
+    name: 'Video oyunlar',
+    description: 'Konsol və kompüter oyunları: qiymət və tənqidçi balları',
+    icon: Gamepad2,
+    hasData: true,
+    metricLabel: 'Metacritic balı',
+    metricUnit: '/100',
+    lowerIsBetter: false,
+    scatterTitle: 'Qiymət vs Metacritic',
+  },
+  {
+    id: 'movies',
+    name: 'Filmlər və əyləncə',
+    description: 'Kino biletləri, abunəliklər və tədbirlər',
+    icon: Film,
+    hasData: true,
+    metricLabel: 'Müddət',
+    metricUnit: 'dəq',
+    lowerIsBetter: false,
+    scatterTitle: 'Qiymət vs Müddət',
+  },
+  {
+    id: 'clothing',
+    name: 'Geyim',
+    description: 'Brend mağazalarında qiymətlər və endirimlər',
+    icon: Shirt,
+    hasData: true,
+    metricLabel: 'Endirim',
+    metricUnit: '%',
+    lowerIsBetter: false,
+    scatterTitle: 'Qiymət vs Endirim',
+  },
   {
     id: 'electronics',
     name: 'Elektronika və texnologiya',
@@ -56,10 +84,55 @@ export const CATEGORIES: CategoryMeta[] = [
     lowerIsBetter: false,
     scatterTitle: 'Qiymət vs Performans',
   },
-  { id: 'jobs', name: 'İş elanları', description: 'Vakansiyalar, maaş aralıqları və tələblər', icon: Briefcase, ...soon },
-  { id: 'universities', name: 'Universitetlər', description: 'İxtisaslar, keçid balları və təhsil haqqı', icon: GraduationCap, ...soon },
-  { id: 'restaurants', name: 'Restoranlar', description: 'Mətbəx, orta hesab və qonaq rəyləri', icon: UtensilsCrossed, ...soon },
-  { id: 'travel', name: 'Səyahət', description: 'Turlar, aviabiletlər və otellər', icon: Plane, ...soon },
+  {
+    id: 'jobs',
+    name: 'İş elanları',
+    description: 'Sahələr üzrə maaşlar və vakansiyalar',
+    icon: Briefcase,
+    hasData: true,
+    metricLabel: 'İşçi sayı',
+    metricUnit: 'min nəfər',
+    lowerIsBetter: false,
+    scatterTitle: 'Maaş vs İşçi sayı',
+    priceUnit: '/ay',
+    priceLabel: 'Maaş',
+  },
+  {
+    id: 'universities',
+    name: 'Universitetlər',
+    description: 'İxtisaslar, keçid balları və təhsil haqqı',
+    icon: GraduationCap,
+    hasData: true,
+    metricLabel: 'Keçid balı',
+    metricUnit: 'bal',
+    lowerIsBetter: false,
+    scatterTitle: 'Təhsil haqqı vs Keçid balı',
+    priceUnit: '/il',
+    priceLabel: 'Təhsil haqqı',
+  },
+  {
+    id: 'restaurants',
+    name: 'Restoranlar',
+    description: 'Mətbəx, menyu qiymətləri və orta hesab',
+    icon: UtensilsCrossed,
+    hasData: true,
+    metricLabel: 'Reytinq',
+    metricUnit: '/5',
+    lowerIsBetter: false,
+    scatterTitle: 'Qiymət vs Reytinq',
+  },
+  {
+    id: 'travel',
+    name: 'Səyahət',
+    description: 'Turlar və aviabiletlər',
+    icon: Plane,
+    hasData: true,
+    metricLabel: 'Müddət',
+    metricUnit: 'gün',
+    lowerIsBetter: false,
+    scatterTitle: 'Qiymət vs Müddət',
+    priceUnit: '/nəfər',
+  },
   {
     id: 'guitars',
     name: 'Elektrik Gitarlar',
@@ -74,7 +147,12 @@ export const CATEGORIES: CategoryMeta[] = [
   },
 ];
 
-export const DATA_CATEGORIES: DataCategoryId[] = ['cars', 'realestate', 'electronics', 'guitars'];
+export const DATA_CATEGORIES: DataCategoryId[] = CATEGORIES.map((c) => c.id);
+
+/** Kateqoriyada hazırda neçə elan var (canlı bazadan yükləndikdən sonra da düzgün işləyir). */
+export function categoryCount(id: CategoryId): number {
+  return ITEMS.reduce((n, i) => (i.category === id ? n + 1 : n), 0);
+}
 
 export function getCategory(id: CategoryId | null | undefined): CategoryMeta | null {
   return CATEGORIES.find((c) => c.id === id) ?? null;

@@ -77,7 +77,7 @@ export function HomeView({ city, recent, onSearch, onCategory, onNavigate, onQui
         <section>
           <div className="mb-3 flex items-baseline justify-between">
             <h2 className="text-lg font-semibold text-white">Kateqoriyalar</h2>
-            <span className="text-xs text-slate-500">{ITEMS.length} elan, 4 kateqoriyada tam məlumat</span>
+            <span className="text-xs text-slate-500">{ITEMS.length} elan, {CATEGORIES.filter((c) => ITEMS.some((i) => i.category === c.id)).length} kateqoriyada</span>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {CATEGORIES.map((c) => {
@@ -91,7 +91,7 @@ export function HomeView({ city, recent, onSearch, onCategory, onNavigate, onQui
                 >
                   <span
                     className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl border transition ${
-                      c.hasData ? 'border-sky2/30 bg-sky2/10 text-sky2 group-hover:bg-sky2/20' : 'border-line bg-white/[0.03] text-slate-500'
+                      count > 0 ? 'border-sky2/30 bg-sky2/10 text-sky2 group-hover:bg-sky2/20' : 'border-line bg-white/[0.03] text-slate-500'
                     }`}
                   >
                     <c.icon size={20} />
@@ -99,9 +99,9 @@ export function HomeView({ city, recent, onSearch, onCategory, onNavigate, onQui
                   <span className="min-w-0">
                     <span className="flex items-center gap-2 text-sm font-semibold text-white">
                       {c.name}
-                      {c.hasData && <span className="num rounded-full bg-white/[0.06] px-1.5 text-[10px] font-medium text-slate-400">{count}</span>}
+                      {count > 0 && <span className="num rounded-full bg-white/[0.06] px-1.5 text-[10px] font-medium text-slate-400">{count}</span>}
                     </span>
-                    <span className="mt-1 block text-xs leading-relaxed text-slate-400">{c.hasData ? c.description : 'Tezliklə əlavə olunacaq'}</span>
+                    <span className="mt-1 block text-xs leading-relaxed text-slate-400">{count > 0 ? c.description : 'Hələ elan yoxdur'}</span>
                   </span>
                 </button>
               );

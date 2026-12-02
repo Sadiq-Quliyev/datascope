@@ -1,4 +1,4 @@
-import { CATEGORIES, COUNTRIES, DATA_CATEGORIES, ITEMS, getCategory } from '../data/mockData';
+import { CATEGORIES, COUNTRIES, DATA_CATEGORIES, ITEMS, categoryCount, getCategory } from '../data/mockData';
 import type {
   CategoryId,
   CategoryMeta,
@@ -468,9 +468,10 @@ export function answerQuestion(
   }
 
   const cat = getCategory(f.category);
-  if (cat && !cat.hasData) {
+  if (cat && categoryCount(cat.id) === 0) {
+    const filled = CATEGORIES.filter((c) => categoryCount(c.id) > 0).map((c) => c.name.toLowerCase());
     return {
-      text: `“${cat.name}” kateqoriyası üçün demo bazada hələ məlumat yoxdur. Avtomobillər, daşınmaz əmlak, noutbuklar və elektrik gitarlar haqqında soruşa bilərsiniz.`,
+      text: `“${cat.name}” kateqoriyasında hələ elan yoxdur. Hazırda bu kateqoriyalar üzrə soruşa bilərsiniz: ${filled.join(', ')}.`,
       items: [],
     };
   }

@@ -3,7 +3,7 @@
 
 create table if not exists public.listings (
   id          text primary key,
-  category    text not null check (category in ('cars', 'realestate', 'electronics', 'guitars')),
+  category    text not null check (category in ('cars', 'realestate', 'electronics', 'guitars', 'games', 'movies', 'clothing', 'jobs', 'universities', 'restaurants', 'travel')),
   title       text not null,
   subtitle    text not null default '',
   brand       text not null default '',

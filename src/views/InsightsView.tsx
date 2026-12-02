@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ItemCard } from '../components/ItemCard';
 import { ComparisonTable, EmptyNote, Panel, ScatterWidget, SentimentDonut, TopPick } from '../components/Widgets';
-import { CATEGORIES, DATA_CATEGORIES, ITEMS, POPULAR_SEARCHES, PRICE_TRENDS, REVIEWS, getCategory, getItem } from '../data/mockData';
+import { DATA_CATEGORIES, ITEMS, POPULAR_SEARCHES, PRICE_TRENDS, REVIEWS, getCategory, getItem } from '../data/mockData';
 import { fmtAZN, fmtCompact, fmtNumber } from '../lib/format';
 import { matchScore, metaForItems, runSearch } from '../lib/searchEngine';
 import { buildTrend, trendRange } from '../lib/trends';
@@ -41,7 +41,17 @@ const SERIES: { key: DataCategoryId; color: string }[] = [
   { key: 'realestate', color: '#10B981' },
   { key: 'electronics', color: '#F59E0B' },
   { key: 'guitars', color: '#A78BFA' },
+  { key: 'games', color: '#F472B6' },
+  { key: 'movies', color: '#FB7185' },
+  { key: 'clothing', color: '#2DD4BF' },
+  { key: 'jobs', color: '#FACC15' },
+  { key: 'universities', color: '#818CF8' },
+  { key: 'restaurants', color: '#FB923C' },
+  { key: 'travel', color: '#4ADE80' },
 ];
+
+/** Elanı olan kateqoriyalar (boş kateqoriyalar analitikada göstərilmir). */
+const filledCategories = () => DATA_CATEGORIES.filter((id) => ITEMS.some((i) => i.category === id));
 
 const axisTick = { fill: '#94A3B8', fontSize: 11 };
 const tipStyle = { background: '#060B19', border: '1px solid #1E293B', borderRadius: 12, fontSize: 12, color: '#E2E8F0' };
@@ -49,7 +59,7 @@ const tipStyle = { background: '#060B19', border: '1px solid #1E293B', borderRad
 function CategoryTabs({ value, onChange }: { value: DataCategoryId; onChange: (v: DataCategoryId) => void }) {
   return (
     <div className="flex flex-wrap gap-2" role="tablist">
-      {DATA_CATEGORIES.map((id) => {
+      {filledCategories().map((id) => {
         const c = getCategory(id);
         if (!c) return null;
         const active = id === value;
@@ -80,10 +90,20 @@ function Kpi({ label, value }: { label: string; value: string }) {
 }
 
 function Analytics() {
-  const [cat, setCat] = useState<DataCategoryId>('cars');
+  const [chosen, setCat] = useState<DataCategoryId | null>(null);
+  const filled = filledCategories();
+  const cat: DataCategoryId = chosen && filled.includes(chosen) ? chosen : filled[0] ?? 'cars';
   const meta = getCategory(cat);
   const items = ITEMS.filter((i) => i.category === cat);
+  if (items.length === 0) return <EmptyNote>Analiz üçün hələ elan yoxdur.</EmptyNote>;
   const avg = (pick: (i: Item) => number) => items.reduce((n, i) => n + pick(i), 0) / items.length;
+  /** Yalnız məlumatı olan elanlar üzrə orta (0 = məlumat yoxdur). Heç biri yoxdursa null. */
+  const avgKnown = (pick: (i: Item) => number) => {
+    const known = items.map(pick).filter((v) => v > 0);
+    return known.length ? known.reduce((n, v) => n + v, 0) / known.length : null;
+  };
+  const rating = avgKnown((i) => i.rating);
+  const reliability = avgKnown((i) => i.reliability);
   const byPrice = [...items].sort((a, b) => a.price - b.price).map((i) => ({ name: i.title, price: i.price, deal: i.deal }));
   const byRel = [...items].sort((a, b) => b.reliability - a.reliability).map((i) => ({ name: i.title, reliability: i.reliability }));
   const best = runSearch({ category: cat, terms: [] })[0];
@@ -95,8 +115,8 @@ function Analytics() {
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi label="Elan sayı" value={String(items.length)} />
         <Kpi label={mixed ? 'Orta kirayə (aylıq)' : 'Orta qiymət'} value={fmtAZN(mixed ? items.filter((i) => i.deal === 'rent').reduce((n, i, _, a) => n + i.price / a.length, 0) : avg((i) => i.price))} />
-        <Kpi label="Orta reytinq" value={avg((i) => i.rating).toFixed(2)} />
-        <Kpi label="Orta AI etibarlılıq balı" value={`${Math.round(avg((i) => i.reliability))}/100`} />
+        <Kpi label="Orta reytinq" value={rating === null ? '—' : rating.toFixed(2)} />
+        <Kpi label="Orta AI etibarlılıq balı" value={reliability === null ? '—' : `${Math.round(reliability)}/100`} />
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 2xl:grid-cols-2">
         <Panel title="Elanlar üzrə qiymət (AZN)" hint={mixed ? 'Kirayə aylıq, satış tam qiymətlə; loqarifmik şkala' : 'Ucuzdan bahaya'}>
@@ -150,7 +170,8 @@ function Trends({ onSearch, live, history }: { onSearch: (q: string) => void; li
   const range = real ? trendRange(history) : null;
   const first = data[0];
   const last = data[data.length - 1];
-  const values = data.flatMap((r) => SERIES.map((s) => r[s.key])).filter((v): v is number => typeof v === 'number');
+  const series = SERIES.filter((s) => data.some((r) => typeof r[s.key] === 'number'));
+  const values = data.flatMap((r) => series.map((s) => r[s.key])).filter((v): v is number => typeof v === 'number');
   const lo = Math.floor(Math.min(100, ...values) / 2) * 2 - 2;
   const hi = Math.ceil(Math.max(100, ...values) / 2) * 2 + 2;
   return (
@@ -163,7 +184,7 @@ function Trends({ onSearch, live, history }: { onSearch: (q: string) => void; li
         </p>
       )}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {SERIES.map((s) => {
+        {series.map((s) => {
           const start = typeof first[s.key] === 'number' ? (first[s.key] as number) : 100;
           const end = typeof last[s.key] === 'number' ? (last[s.key] as number) : null;
           if (end === null) return null;
@@ -191,7 +212,7 @@ function Trends({ onSearch, live, history }: { onSearch: (q: string) => void; li
               <YAxis domain={[lo, hi]} tick={axisTick} stroke="#1E293B" width={36} />
               <Tooltip contentStyle={tipStyle} />
               <Legend iconType="circle" wrapperStyle={{ fontSize: 12, color: '#CBD5E1' }} />
-              {SERIES.map((s) => (
+              {series.map((s) => (
                 <Line key={s.key} connectNulls type="monotone" dataKey={s.key} name={getCategory(s.key)?.name} stroke={s.color} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
               ))}
             </LineChart>
@@ -218,7 +239,7 @@ function Trends({ onSearch, live, history }: { onSearch: (q: string) => void; li
 function Recommendations({ onCategory }: { onCategory: (id: DataCategoryId) => void }) {
   return (
     <div className="grid gap-5 lg:grid-cols-2">
-      {DATA_CATEGORIES.map((id) => {
+      {filledCategories().map((id) => {
         const cat = getCategory(id);
         const best = runSearch({ category: id, terms: [] })[0] ?? null;
         return (
@@ -385,7 +406,7 @@ export function InsightsView(p: Props) {
       <p className="text-[11px] text-slate-600">
         {p.live
           ? `Elanlar, saytda yazılmış rəylər və qiymət tarixçəsi canlı bazadan gəlir (${ITEMS.length} elan).`
-          : `Bütün rəqəmlər nümayiş üçün hazırlanmış süni məlumatdır. ${CATEGORIES.filter((c) => c.hasData).length} kateqoriya üzrə ${ITEMS.length} elan.`}
+          : `Bütün rəqəmlər nümayiş üçün hazırlanmış süni məlumatdır. ${filledCategories().length} kateqoriya üzrə ${ITEMS.length} elan.`}
       </p>
     </div>
   );

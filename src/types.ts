@@ -1,8 +1,10 @@
 import type { LucideIcon } from 'lucide-react';
 
-export type DataCategoryId = 'cars' | 'realestate' | 'electronics' | 'guitars';
 export type CategoryId =
-  | DataCategoryId
+  | 'cars'
+  | 'realestate'
+  | 'electronics'
+  | 'guitars'
   | 'games'
   | 'movies'
   | 'clothing'
@@ -10,6 +12,8 @@ export type CategoryId =
   | 'universities'
   | 'restaurants'
   | 'travel';
+/** Bütün kateqoriyalar elan saxlaya bilir (köhnə adla saxlanılıb). */
+export type DataCategoryId = CategoryId;
 
 export type ViewId =
   | 'home'
@@ -58,6 +62,8 @@ export interface Item {
   hue: number;
   deal?: 'rent' | 'sale';
   rooms?: number;
+  /** Məlumatın götürüldüyü açıq mənbənin linki */
+  sourceUrl?: string;
 }
 
 export interface CategoryMeta {
@@ -71,6 +77,10 @@ export interface CategoryMeta {
   metricUnit: string;
   lowerIsBetter: boolean;
   scatterTitle: string;
+  /** Qiymətin vahidi, məsələn '/ay' (maaş), '/il' (təhsil haqqı). Boşdursa, bir dəfəlik qiymət. */
+  priceUnit?: string;
+  /** Formda və cədvəldə qiymət sahəsinin adı */
+  priceLabel?: string;
 }
 
 export interface Filters {
