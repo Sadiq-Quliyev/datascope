@@ -448,10 +448,54 @@ const sentence = (prefix: string, parts: (string | undefined)[], suffix = '.') =
   return found.length ? `${prefix}${found.join('; ')}${suffix}` : '';
 };
 
+/* ------------------------------------------------------------------ */
+/* Qısa söhbət: salam, sağ ol, necəsən...                              */
+/* ------------------------------------------------------------------ */
+
+// Mətn normalize() ilə qatlanır (ə→e, ı→i, ş→s ...), ona görə sözlər də qatlanmış yazılıb
+const SMALL_TALK: { kind: 'hello' | 'how' | 'thanks' | 'bye' | 'who'; words: string[] }[] = [
+  { kind: 'hello', words: ['salam', 'slm', 'salamlar', 'aleykum', 'eleykum', 'hi', 'hey', 'hello', 'helo', 'privet', 'привет', 'здравствуйте', 'здравствуй', 'merhaba', 'sabahiniz', 'axsaminiz', 'gununuz', 'xeyir', 'good', 'morning', 'evening', 'ассалам'] },
+  { kind: 'how', words: ['necesen', 'necesiz', 'nətərsən', 'netersen', 'neters', 'nece', 'necesen?', 'how', 'are', 'you', 'как', 'дела', 'ты', 'вы', 'nasilsin', 'yaxsiyam', 'yaxsi', 'sen', 'siz', 'ne', 'var'] },
+  { kind: 'thanks', words: ['sagol', 'sag', 'ol', 'olun', 'sagolun', 'tesekkur', 'tesekkurler', 'tsk', 'cox', 'thanks', 'thank', 'thx', 'спасибо', 'благодарю', 'ela', 'super', 'ok', 'oldu', 'yaxsi', 'baa', 'basa', 'dusdum', 'aydindir'] },
+  { kind: 'bye', words: ['helelik', 'sagolun', 'gorusenedek', 'bye', 'goodbye', 'пока', 'до', 'свидания', 'xudahafiz'] },
+  { kind: 'who', words: ['sen', 'siz', 'kimsen', 'kimsiz', 'kim', 'nesen', 'ne', 'edirsen', 'ede', 'bilirsen', 'bilersen', 'komek', 'kömək', 'help', 'who', 'what', 'can', 'do', 'кто', 'что', 'умеешь', 'помощь', 'sual'] },
+];
+const SMALL_TALK_WORDS = new Set(SMALL_TALK.flatMap((g) => g.words.map(normalize)));
+
+/** Mesaj yalnız salamlaşma/nəzakət sözlərindən ibarətdirsə, onun növünü qaytarır. */
+export function smallTalk(question: string): (typeof SMALL_TALK)[number]['kind'] | null {
+  const tokens = tokenize(normalize(question));
+  if (!tokens.length || tokens.length > 6 || /\d/.test(question)) return null;
+  if (!tokens.every((t) => SMALL_TALK_WORDS.has(t))) return null;
+  const score = (kind: string) => {
+    const g = SMALL_TALK.find((x) => x.kind === kind)!;
+    const set = new Set(g.words.map(normalize));
+    return tokens.filter((t) => set.has(t)).length;
+  };
+  // Ən çox söz uyğun gələn növ; bərabər olanda bu sıra ilə üstünlük
+  const order = ['who', 'how', 'thanks', 'bye', 'hello'] as const;
+  return order.reduce((best, k) => (score(k) > score(best) ? k : best), 'hello' as (typeof order)[number]);
+}
+
+const CAPABILITIES =
+  'Sizə elan axtarmaqda, qiymətləri və rəyləri müqayisə etməkdə kömək edirəm. Məsələn soruşa bilərsiniz: “30 000 manata qədər etibarlı avtomobil”, “Bakıda 2 otaqlı kirayə mənzil” və ya “oyun üçün noutbuk 2000 AZN-ə qədər”.';
+
+const SMALL_TALK_REPLY: Record<NonNullable<ReturnType<typeof smallTalk>>, string> = {
+  hello: `Salam! 👋 Mən DataScope AI köməkçisiyəm. ${CAPABILITIES} Nə axtarırsınız?`,
+  how: 'Yaxşıyam, sağ olun! 😊 Sizə necə kömək edə bilərəm? Hansı elanı axtarırsınız?',
+  thanks: 'Dəyməz! Başqa sualınız olsa, yazın. 🙂',
+  bye: 'Sağ olun, uğurlar! Yenə gözləyirik. 👋',
+  who: `Mən DataScope AI-yam. ${CAPABILITIES}`,
+};
+
 export function answerQuestion(
   question: string,
   ctx: { lastItems: Item[]; category: CategoryId | null; deep: boolean },
 ): ChatAnswer {
+  // Salam, sağ ol və s.: elan axtarmırıq, əvvəlki nəticələri də təkrar göstərmirik
+  const chat = smallTalk(question);
+  if (chat) return { text: SMALL_TALK_REPLY[chat], items: [], pool: [] };
+
   const norm = normalize(question);
   const tokens = tokenize(norm);
   const parsed = parseQuery(question, null);
