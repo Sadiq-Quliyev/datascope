@@ -42,6 +42,7 @@ datascope-ai/
 ├─ supabase/upgrade-v3.sql        # bütün kateqoriyalarda elan saxlamaq
 ├─ supabase/upgrade-v4.sql        # admin paneli: statistika, istifadəçilər, toplu qiymət dəyişikliyi
 ├─ supabase/upgrade-v5.sql        # istifadəçini bloklamaq
+├─ supabase/upgrade-v6.sql        # adminlər üçün iki addımlı doğrulama (2FA)
 ├─ supabase/functions/ai-chat/    # Gemini-yə müraciət edən Edge Function
 ├─ scripts/import-listings.mjs    # rəsmi API-dən elan yükləmə
 └─ src/
@@ -206,6 +207,18 @@ Supabase → **SQL Editor**: `upgrade-v3.sql`-dən sonra `supabase/upgrade-v4.sq
 Supabase → **SQL Editor**: `upgrade-v4.sql`-dən sonra `supabase/upgrade-v5.sql` faylını işə salın. Sonra **Admin paneli → İstifadəçilər** bölməsində istifadəçinin yanındakı **Blokla** düyməsini basın, istəsəniz səbəb yazın və rəylərini də silin.
 
 Bloklanan istifadəçi hesabına daxil ola bilmir, açıq sessiyası bağlanır (ən çox 1 saat ərzində), rəy yaza, seçilmiş və qiymət xəbərdarlığı əlavə edə bilmir. Adminləri və özünüzü bloklamaq olmur. **Blokdan çıxar** hər şeyi geri qaytarır (silinmiş rəylərdən başqa).
+
+### Admin üçün iki addımlı doğrulama (2FA)
+
+Admin şifrə ilə daxil olandan sonra telefonundakı autentifikator tətbiqindən (Google Authenticator, Microsoft Authenticator və s.) 6 rəqəmli kodu da yazmalıdır. İlk girişdə sayt QR kod göstərir: onu tətbiqlə skan edib kodu yazın. Sonrakı girişlərdə yalnız kod soruşulur. Kod yazılmayana qədər admin paneli bağlı qalır.
+
+Server tərəfində də tətbiq olunması üçün `upgrade-v5.sql`-dən sonra `supabase/upgrade-v6.sql` faylını işə salın: bundan sonra elan, rəy və istifadəçi əməliyyatları yalnız kodla təsdiqlənmiş sessiyada işləyir, şifrə oğurlansa belə. Supabase → **Authentication → Multi-Factor**-da TOTP aktiv olmalıdır (standart olaraq aktivdir).
+
+Telefonu itirmisinizsə, SQL Editor-da 2FA-nı sıfırlayın, növbəti girişdə QR kod yenidən göstəriləcək:
+
+```sql
+delete from auth.mfa_factors where user_id = (select id from auth.users where email = 'admin@example.com');
+```
 
 ## Qeydlər
 

@@ -15,7 +15,7 @@ import {
   fetchAlerts,
   fetchChat,
   fetchFavorites,
-  fetchIsAdmin,
+  fetchAdminStatus,
   fetchListings,
   fetchPriceHistory,
   fetchReviews,
@@ -30,7 +30,9 @@ import type { Settings } from './lib/settings';
 import { EMPTY_FILTERS, parseQuery, rebuildIndex, removeChip, runSearch } from './lib/searchEngine';
 import { configError, supabase } from './lib/supabase';
 import type { CategoryId, ChatMessage, Filters, Item, PriceAlert, PricePoint, QueryLang, Review, SessionUser, ViewId } from './types';
+import { ShieldCheck } from 'lucide-react';
 import { AdminView } from './views/AdminView';
+import { AdminMfaModal } from './components/AdminMfaModal';
 import { ChatView } from './views/ChatView';
 import { FavoritesView } from './views/FavoritesView';
 import { HomeView } from './views/HomeView';
@@ -99,7 +101,11 @@ export default function App() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [user, setUser] = useState<SessionUser | null>(null);
+  /** Admin siyahısındadır (2FA kodu yazılmasa da) */
   const [isAdmin, setIsAdmin] = useState(false);
+  /** Bu sessiyada admin 2FA kodu təsdiqlənib */
+  const [adminVerified, setAdminVerified] = useState(false);
+  const [mfaOpen, setMfaOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<AuthMode>('signin');
   /** Canlı baza ilə əlaqə quruldu (cədvəl boş olsa belə). */
@@ -242,6 +248,8 @@ export default function App() {
       setAlerts(load<PriceAlert[]>(ALERTS_KEY, []));
       setMessages(fromStored(load<StoredMessage[]>(CHAT_KEY, [])));
       setIsAdmin(false);
+      setAdminVerified(false);
+      setMfaOpen(false);
       return;
     }
     fetchFavorites(userId)
@@ -253,7 +261,13 @@ export default function App() {
         /* upgrade-v2.sql hələ işə salınmayıb */
       });
     fetchChat(userId).then((list) => !cancelled && setMessages(fromStored(list)));
-    fetchIsAdmin().then((v) => !cancelled && setIsAdmin(v));
+    // Admin girişindən sonra əlavə doğrulama: kod hələ yazılmayıbsa pəncərə açılır
+    fetchAdminStatus().then((s) => {
+      if (cancelled) return;
+      setIsAdmin(s.member);
+      setAdminVerified(s.verified);
+      if (s.member && !s.verified) setMfaOpen(true);
+    });
     return () => {
       cancelled = true;
     };
@@ -485,7 +499,19 @@ export default function App() {
                 onSignIn={() => setAuthOpen(true)}
               />
             )}
-            {view === 'admin' && (
+            {view === 'admin' && isAdmin && !adminVerified && (
+              <section className="card mx-auto mt-10 grid max-w-md justify-items-center gap-3 p-8 text-center">
+                <span className="grid h-14 w-14 place-items-center rounded-2xl bg-sky2/15 text-sky2">
+                  <ShieldCheck size={28} />
+                </span>
+                <h1 className="text-lg font-semibold text-white">Admin paneli bağlıdır</h1>
+                <p className="text-sm text-slate-400">Admin paneli üçün telefonunuzdakı autentifikator tətbiqindən 6 rəqəmli kodu təsdiqləyin.</p>
+                <button type="button" className="btn-primary mt-1" onClick={() => setMfaOpen(true)}>
+                  Kodu daxil et
+                </button>
+              </section>
+            )}
+            {view === 'admin' && !(isAdmin && !adminVerified) && (
               <AdminView
                 isAdmin={isAdmin}
                 live={live}
@@ -558,6 +584,19 @@ export default function App() {
           />
         )}
 
+        {mfaOpen && user && (
+          <AdminMfaModal
+            email={user.email}
+            onVerified={() => {
+              setMfaOpen(false);
+              setAdminVerified(true);
+              setDataVersion((v) => v + 1);
+            }}
+            onClose={() => setMfaOpen(false)}
+            onSignOut={signOut}
+            onToast={showToast}
+          />
+        )}
         {authOpen && (
           <AuthModal
             initialMode={authMode}
