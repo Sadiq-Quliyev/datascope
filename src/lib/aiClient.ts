@@ -26,7 +26,7 @@ function compact(item: Item) {
   };
 }
 
-const TIMEOUT_MS = 25_000;
+const TIMEOUT_MS = 40_000;
 
 /**
  * Sualı "ai-chat" Edge Function-a göndərir. Backend qurulmayıbsa, limit dolubsa

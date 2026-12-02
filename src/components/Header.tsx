@@ -1,7 +1,7 @@
-import { Bell, ChevronDown, Globe, LogIn, LogOut, MapPin, Menu, Mic, Search, SlidersHorizontal } from 'lucide-react';
+import { Bell, ChevronDown, Globe, LogIn, LogOut, MapPin, Menu, Mic, Search, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { CATEGORIES, COUNTRIES, NOTIFICATIONS } from '../data/mockData';
+import { CATEGORIES, COUNTRIES } from '../data/mockData';
 import type { CategoryId, Filters } from '../types';
 
 interface Props {
@@ -10,6 +10,10 @@ interface Props {
   city: string;
   filters: Filters;
   userEmail: string | null;
+  isAdmin: boolean;
+  notifications: { id: string; text: string }[];
+  onOpenNotification: (id: string) => void;
+  onAdmin: () => void;
   onSignIn: () => void;
   onSignOut: () => void;
   onMenu: () => void;
@@ -47,7 +51,7 @@ function Select({ icon, value, options, onChange, label }: { icon: ReactNode; va
   );
 }
 
-export function Header({ query, country, city, filters, userEmail, onSignIn, onSignOut, onMenu, onCountry, onCity, onSearch, onApplyFilters, onToast }: Props) {
+export function Header({ query, country, city, filters, userEmail, isAdmin, notifications, onOpenNotification, onAdmin, onSignIn, onSignOut, onMenu, onCountry, onCity, onSearch, onApplyFilters, onToast }: Props) {
   const [text, setText] = useState(query);
   const [listening, setListening] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -87,18 +91,20 @@ export function Header({ query, country, city, filters, userEmail, onSignIn, onS
   const cities = COUNTRIES.find((c) => c.name === country)?.cities ?? [];
 
   return (
-    <header className="sticky top-0 z-20 border-b border-line bg-night/85 backdrop-blur-md">
+    <header className="sticky top-0 z-20 print:hidden border-b border-line bg-night/85 backdrop-blur-md">
       <div className="flex flex-wrap items-center gap-2.5 px-4 py-3 sm:px-6">
-        <button type="button" onClick={onMenu} className="btn-ghost !px-2.5 lg:hidden" aria-label="Menyunu aç">
+        <button type="button" onClick={onMenu} className="btn-ghost hidden !px-2.5 sm:inline-flex lg:hidden" aria-label="Menyunu aç">
           <Menu size={18} />
         </button>
 
-        <div className="order-3 flex w-full gap-2 sm:order-none sm:w-auto">
-          <Select icon={<Globe size={15} />} value={country} options={COUNTRIES.map((c) => c.name)} onChange={onCountry} label="Ölkə" />
+        <div className="mr-auto flex gap-2 sm:mr-0">
+          <div className="hidden sm:contents">
+            <Select icon={<Globe size={15} />} value={country} options={COUNTRIES.map((c) => c.name)} onChange={onCountry} label="Ölkə" />
+          </div>
           <Select icon={<MapPin size={15} />} value={city} options={cities} onChange={onCity} label="Şəhər" />
         </div>
 
-        <form onSubmit={submit} className="relative flex min-w-0 flex-1 items-center" role="search">
+        <form onSubmit={submit} className="relative order-last flex min-w-0 basis-full items-center sm:order-none sm:flex-1 sm:basis-auto" role="search">
           <Search size={17} className="pointer-events-none absolute left-3.5 text-slate-500" />
           <input
             value={text}
@@ -134,18 +140,37 @@ export function Header({ query, country, city, filters, userEmail, onSignIn, onS
         <div className="relative">
           <button type="button" onClick={() => setBellOpen((v) => !v)} aria-expanded={bellOpen} aria-label="Bildirişlər" className="btn-ghost relative !px-2.5">
             <Bell size={17} />
-            <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-good ring-2 ring-night" />
+            {notifications.length > 0 && (
+              <span className="num absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-good px-1 text-[10px] font-bold text-emerald-950 ring-2 ring-night">
+                {notifications.length}
+              </span>
+            )}
           </button>
           {bellOpen && (
             <div className="card absolute right-0 top-12 z-30 w-72 animate-rise p-3 shadow-2xl">
               <p className="px-1 pb-2 text-xs font-semibold text-white">Bildirişlər</p>
-              <ul className="space-y-1">
-                {NOTIFICATIONS.map((n) => (
-                  <li key={n} className="rounded-lg px-2 py-2 text-xs leading-relaxed text-slate-300 hover:bg-white/[0.04]">
-                    {n}
-                  </li>
-                ))}
-              </ul>
+{notifications.length === 0 ? (
+                <p className="px-2 py-2 text-xs leading-relaxed text-slate-400">
+                  Bildiriş yoxdur. Elanı açıb qiymət xəbərdarlığı qursanız, qiymət hədəfinizə düşəndə burada görünəcək.
+                </p>
+              ) : (
+                <ul className="space-y-1">
+                  {notifications.map((n) => (
+                    <li key={n.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBellOpen(false);
+                          onOpenNotification(n.id);
+                        }}
+                        className="w-full rounded-lg px-2 py-2 text-left text-xs leading-relaxed text-slate-300 hover:bg-white/[0.04] hover:text-white"
+                      >
+                        {n.text}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
         </div>
@@ -166,6 +191,18 @@ export function Header({ query, country, city, filters, userEmail, onSignIn, onS
             {userOpen && (
               <div className="card absolute right-0 top-12 z-30 w-60 animate-rise p-3 shadow-2xl">
                 <p className="truncate px-1 text-xs text-slate-400">{userEmail}</p>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    className="btn-ghost mt-2 w-full justify-start"
+                    onClick={() => {
+                      setUserOpen(false);
+                      onAdmin();
+                    }}
+                  >
+                    <ShieldCheck size={15} className="text-good" /> Admin paneli
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn-ghost mt-2 w-full justify-start"

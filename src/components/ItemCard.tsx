@@ -1,6 +1,7 @@
 import { Award, Check, Heart, MapPin, Star } from 'lucide-react';
 import type { Item } from '../types';
 import { fmtAZN } from '../lib/format';
+import { useOpenItem } from '../lib/itemContext';
 import { ItemArt } from './ItemArt';
 
 interface Props {
@@ -24,10 +25,17 @@ export function Stars({ rating }: { rating: number }) {
 }
 
 export function ItemCard({ item, badge, favorite, compared, compareDisabled, onToggleFavorite, onToggleCompare, compact }: Props) {
+  const openItem = useOpenItem();
   return (
     <article className={`card card-hover group flex flex-col overflow-hidden ${compared ? 'border-sky2/60 shadow-glow' : ''}`}>
       <div className={`relative ${compact ? 'h-24' : 'h-36'}`}>
-        <ItemArt item={item} className="h-full w-full" />
+        {openItem ? (
+          <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => openItem(item.id)} className="block h-full w-full">
+            <ItemArt item={item} className="h-full w-full" />
+          </button>
+        ) : (
+          <ItemArt item={item} className="h-full w-full" />
+        )}
         {badge && (
           <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-good px-2.5 py-1 text-[11px] font-semibold text-emerald-950">
             <Award size={12} /> {badge}
@@ -48,7 +56,15 @@ export function ItemCard({ item, badge, favorite, compared, compareDisabled, onT
 
       <div className="flex flex-1 flex-col gap-3 p-4">
         <div>
-          <h3 className="text-[15px] font-semibold leading-snug text-white">{item.title}</h3>
+          <h3 className="text-[15px] font-semibold leading-snug text-white">
+            {openItem ? (
+              <button type="button" onClick={() => openItem(item.id)} className="text-left hover:text-sky2 hover:underline hover:underline-offset-2">
+                {item.title}
+              </button>
+            ) : (
+              item.title
+            )}
+          </h3>
           <p className="mt-0.5 text-xs text-slate-400">{item.subtitle}</p>
         </div>
 
@@ -100,7 +116,7 @@ export function ItemCard({ item, badge, favorite, compared, compareDisabled, onT
             <span className={`grid h-4 w-4 place-items-center rounded border ${compared ? 'border-sky2 bg-sky2 text-night' : 'border-slate-500'}`}>
               {compared && <Check size={12} strokeWidth={3} />}
             </span>
-            Müqayisə et
+            {compact ? 'Müqayisə' : 'Müqayisə et'}
           </label>
         </div>
       </div>

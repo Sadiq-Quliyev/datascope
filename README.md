@@ -38,6 +38,7 @@ datascope-ai/
 ├─ tailwind.config.js, postcss.config.js
 ├─ public/favicon.svg
 ├─ supabase/schema.sql, seed.sql  # baza sxemi və nümunə elanlar
+├─ supabase/upgrade-v2.sql        # admin, rəylər, qiymət tarixçəsi, xəbərdarlıqlar, söhbət
 ├─ supabase/functions/ai-chat/    # Gemini-yə müraciət edən Edge Function
 ├─ scripts/import-listings.mjs    # rəsmi API-dən elan yükləmə
 └─ src/
@@ -48,7 +49,7 @@ datascope-ai/
    ├─ lib/supabase.ts, lib/api.ts  # canlı baza, hesablar, seçilmişlər
    ├─ lib/aiClient.ts             # AI Söhbət → ai-chat funksiyası
    ├─ components/               # Logo, Sidebar, Header, ItemCard, ItemArt, Cityscape, Widgets
-   └─ views/                    # HomeView, SearchView, ChatView, InsightsView
+   └─ views/                    # HomeView, SearchView, ChatView, InsightsView, FavoritesView, AdminView
 ```
 
 ## Nələri yoxlamaq olar
@@ -135,8 +136,38 @@ Bilməli olduqlarınız: pulsuz səviyyənin gündəlik limiti aşağıdır və 
 ### Hələ real olmayan hissələr
 
 - **Axtarış səhifəsi** (süzgəclər, sıralama, müqayisə) daxili qayda əsaslı mühərriklə işləyir; real AI yalnız AI Söhbətdə cavab mətnini yazır.
-- **Trendlər** və **Reylər** səhifələrindəki qiymət indeksi və rəy mətnləri nümunədir; bunlar üçün ayrıca real mənbə lazımdır.
+- **Analizlər** və **Tövsiyələr** səhifələrindəki rəy əhvalı (müsbət/neytral/mənfi faizləri) elanın mənbə məlumatından gəlir, saytda yazılan rəylərdən hesablanmır.
 - **Pro plan** və ödəniş qoşulmayıb.
+
+## Versiya 2: yeniliklər və yeniləmə addımları
+
+**Nə əlavə olunub**
+
+- **Admin paneli:** elanları saytdan əlavə etmək, dəyişmək, silmək; istifadəçi rəylərini silmək; “Bugünkü qiymətləri qeyd et” düyməsi. Yalnız admin siyahısındakı hesablar görür, baza qaydaları başqalarının dəyişiklik etməsinə icazə vermir.
+- **Elan pəncərəsi:** kartın şəklinə və ya başlığına basanda bütün xüsusiyyətlər, üstünlüklər və çatışmazlıqlar, rəylər, qiymət xəbərdarlığı açılır.
+- **Real rəylər:** hesaba daxil olan istifadəçi hər elana bir rəy yaza bilər. Reylər səhifəsi canlı bazada bu rəyləri göstərir.
+- **Qiymət xəbərdarlığı:** elan üçün hədəf qiymət qurulur; qiymət ona düşəndə zəng işarəsində bildiriş görünür.
+- **Seçilmişlər səhifəsi** və orada xəbərdarlıqların siyahısı.
+- **Real Trendlər:** qiymət indeksi admin paneldə qeyd olunan günlük qiymətlərdən qurulur (ən azı iki fərqli gün lazımdır). Qeyd yoxdursa, qrafik “nümunə” kimi işarələnir.
+- **Müqayisə:** “Linki kopyala” (link açılanda eyni müqayisə görünür) və “Çap et / PDF”.
+- **AI Söhbət:** söhbət tarixçəsi saxlanılır (hesabda və ya brauzerdə), “Kopyala” və “Yeni söhbət” düymələri.
+- **Mobil görünüş:** telefonda alt naviqasiya paneli, sadələşdirilmiş başlıq, cədvəllər ekrandan çıxmır.
+- **Sabitlik:** ağ ekran əvəzinə xətanın mətni, Gemini yüklənəndə ehtiyat modelə keçid (əvvəlki düzəlişlər).
+
+**Yeniləmə addımları (bir dəfə)**
+
+1. Supabase → **SQL Editor**: `supabase/upgrade-v2.sql` faylını işə salın. Təkrar işə salmaq təhlükəsizdir.
+2. Saytda admin olacaq e-poçtla qeydiyyatdan keçin. Sonra SQL Editor-da (e-poçtu öz e-poçtunuzla dəyişin):
+
+```sql
+insert into public.admins (user_id) select id from auth.users where email = 'sizin@email.az' on conflict do nothing;
+```
+
+   Bir neçə admin lazımdırsa, bu sətri hər e-poçt üçün təkrarlayın. Saytı yeniləyəndən sonra menyuda **Admin paneli** görünəcək.
+3. Supabase → **Edge Functions → ai-chat → Code**: `supabase/functions/ai-chat/index.ts` faylının məzmununu yapışdırıb **Deploy** basın (ehtiyat model düzəlişi).
+4. `npm install`, sonra `npm run dev`.
+
+İstəsəniz, Trendlər üçün qiymətlər hər gün avtomatik qeyd oluna bilər: `upgrade-v2.sql` faylının 4-cü bölməsindəki `cron.schedule` nümunəsinə baxın (pg_cron genişlənməsi aktiv olmalıdır).
 
 ## Qeydlər
 

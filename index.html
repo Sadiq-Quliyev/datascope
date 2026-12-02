@@ -11,7 +11,17 @@
     <title>DataScope AI — Axtar, analiz et, daha yaxşı qərar ver</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <noscript>Bu sayt JavaScript tələb edir.</noscript>
+      <p id="boot-note" style="font-family: system-ui, sans-serif; color: #94a3b8; padding: 24px">DataScope AI yüklənir…</p>
+    </div>
+    <script>
+      // Skript yüklənərkən xəta olarsa, ağ ekran əvəzinə xətanın mətni görünür
+      window.addEventListener('error', function (e) {
+        var note = document.getElementById('boot-note');
+        if (note) note.textContent = 'Yükləmə xətası: ' + (e.message || 'naməlum') + ' — terminaldakı və brauzer konsolundakı (F12) mesaja baxın.';
+      });
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
