@@ -19,7 +19,9 @@ export type ViewId =
   | 'trends'
   | 'recommendations'
   | 'reviews'
-  | 'chat';
+  | 'favorites'
+  | 'chat'
+  | 'admin';
 
 export interface Sentiment {
   positive: number;
@@ -111,6 +113,8 @@ export interface ChatMessage {
   sources?: ChatSource[];
   /** Cavabı kim yazıb: real AI modeli, yoxsa daxili qayda əsaslı mühərrik */
   engine?: 'ai' | 'rules';
+  /** Saxlanmış söhbətdən gəlibsə, elanların id-ləri (elanlar yüklənəndən sonra items-ə çevrilir) */
+  itemIds?: string[];
 }
 
 export interface Review {
@@ -122,4 +126,22 @@ export interface Review {
   tone: 'positive' | 'neutral' | 'negative';
   text: string;
   date: string;
+  /** Saytda yazılmış real rəydirsə, müəllifin hesabı */
+  userId?: string;
+}
+
+export interface PricePoint {
+  itemId: string;
+  date: string; // YYYY-MM-DD
+  price: number;
+}
+
+export interface PriceAlert {
+  itemId: string;
+  targetPrice: number;
+}
+
+export interface SessionUser {
+  id: string;
+  email: string;
 }

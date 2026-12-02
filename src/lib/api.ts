@@ -1,5 +1,5 @@
 import { DATA_CATEGORIES } from '../data/mockData';
-import type { DataCategoryId, Item, Sentiment, Spec } from '../types';
+import type { DataCategoryId, Item, PriceAlert, PricePoint, Review, Sentiment, Spec } from '../types';
 import { supabase } from './supabase';
 
 type Row = Record<string, unknown>;
@@ -82,4 +82,191 @@ export async function setFavorite(userId: string, itemId: string, on: boolean): 
     const { error } = await supabase.from('favorites').delete().eq('user_id', userId).eq('item_id', itemId);
     if (error) throw new Error(error.message);
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Admin                                                               */
+/* ------------------------------------------------------------------ */
+
+export async function fetchIsAdmin(): Promise<boolean> {
+  if (!supabase) return false;
+  const { data, error } = await supabase.rpc('is_admin');
+  if (error) return false; // upgrade-v2.sql hələ işə salınmayıb
+  return data === true;
+}
+
+/** Item-i "listings" cədvəlinin sətrinə çevirir (admin paneli üçün). */
+export function itemToRow(item: Item): Row {
+  return {
+    id: item.id,
+    category: item.category,
+    title: item.title,
+    subtitle: item.subtitle,
+    brand: item.brand,
+    price: item.price,
+    price_unit: item.priceUnit ?? null,
+    city: item.city,
+    rating: item.rating,
+    reviews: item.reviews,
+    reliability: item.reliability,
+    metric: item.metric,
+    specs: item.specs,
+    tags: item.tags,
+    sentiment: item.sentiment,
+    pros: item.pros,
+    cons: item.cons,
+    hue: item.hue,
+    deal: item.deal ?? null,
+    rooms: item.rooms ?? null,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+/** Supabase xətasını istifadəçiyə aydın mətnə çevirir. */
+function friendly(message: string): string {
+  if (/row-level security|permission denied|violates row-level/i.test(message)) return 'Bunun üçün icazəniz yoxdur (admin olmalısınız).';
+  if (/duplicate key|already exists/i.test(message)) return 'Bu artıq mövcuddur.';
+  if (/relation .* does not exist|Could not find the table/i.test(message)) return 'Baza yenilənməyib: supabase/upgrade-v2.sql faylını SQL Editor-da işə salın.';
+  return message;
+}
+
+export async function saveListing(item: Item, isNew: boolean): Promise<void> {
+  if (!supabase) throw new Error('Baza qoşulmayıb');
+  const row = itemToRow(item);
+  const { error } = isNew
+    ? await supabase.from('listings').insert({ ...row, source: 'admin' })
+    : await supabase.from('listings').update(row).eq('id', item.id);
+  if (error) throw new Error(friendly(error.message));
+}
+
+export async function deleteListing(id: string): Promise<void> {
+  if (!supabase) throw new Error('Baza qoşulmayıb');
+  const { error } = await supabase.from('listings').delete().eq('id', id);
+  if (error) throw new Error(friendly(error.message));
+}
+
+export async function snapshotPrices(): Promise<number> {
+  if (!supabase) throw new Error('Baza qoşulmayıb');
+  const { data, error } = await supabase.rpc('snapshot_prices');
+  if (error) throw new Error(friendly(error.message));
+  return typeof data === 'number' ? data : 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Rəylər                                                              */
+/* ------------------------------------------------------------------ */
+
+const toneOf = (rating: number): Review['tone'] => (rating >= 4 ? 'positive' : rating === 3 ? 'neutral' : 'negative');
+
+const AZ_MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avqust', 'sentyabr', 'oktyabr', 'noyabr', 'dekabr'];
+export function fmtDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getDate()} ${AZ_MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+function rowToReview(r: Row): Review {
+  const rating = Math.min(5, Math.max(1, num(r.rating, 3)));
+  return {
+    id: str(r.id),
+    itemId: str(r.item_id),
+    author: str(r.author_name, 'İstifadəçi'),
+    city: str(r.city),
+    rating,
+    tone: toneOf(rating),
+    text: str(r.body),
+    date: fmtDate(str(r.created_at)),
+    userId: str(r.user_id),
+  };
+}
+
+export async function fetchReviews(): Promise<Review[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.from('reviews').select('*').order('created_at', { ascending: false }).limit(500);
+  if (error) throw new Error(friendly(error.message));
+  return ((data ?? []) as Row[]).map(rowToReview);
+}
+
+export async function addReview(input: { itemId: string; userId: string; author: string; city: string; rating: number; text: string }): Promise<Review> {
+  if (!supabase) throw new Error('Baza qoşulmayıb');
+  const { data, error } = await supabase
+    .from('reviews')
+    .insert({ item_id: input.itemId, user_id: input.userId, author_name: input.author, city: input.city, rating: input.rating, body: input.text })
+    .select()
+    .single();
+  if (error) throw new Error(/duplicate key/i.test(error.message) ? 'Bu elana artıq rəy yazmısınız.' : friendly(error.message));
+  return rowToReview(data as Row);
+}
+
+export async function deleteReview(id: string): Promise<void> {
+  if (!supabase) throw new Error('Baza qoşulmayıb');
+  const { error } = await supabase.from('reviews').delete().eq('id', id);
+  if (error) throw new Error(friendly(error.message));
+}
+
+/* ------------------------------------------------------------------ */
+/* Qiymət tarixçəsi və xəbərdarlıqlar                                  */
+/* ------------------------------------------------------------------ */
+
+export async function fetchPriceHistory(): Promise<PricePoint[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.from('price_history').select('item_id, recorded_on, price').order('recorded_on').limit(20000);
+  if (error) return [];
+  return ((data ?? []) as Row[]).map((r) => ({ itemId: str(r.item_id), date: str(r.recorded_on), price: num(r.price) }));
+}
+
+export async function fetchAlerts(userId: string): Promise<PriceAlert[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.from('price_alerts').select('item_id, target_price').eq('user_id', userId);
+  if (error) throw new Error(friendly(error.message));
+  return ((data ?? []) as Row[]).map((r) => ({ itemId: str(r.item_id), targetPrice: num(r.target_price) }));
+}
+
+export async function saveAlert(userId: string, alert: PriceAlert | { itemId: string; targetPrice: null }): Promise<void> {
+  if (!supabase) return;
+  const { error } =
+    alert.targetPrice === null
+      ? await supabase.from('price_alerts').delete().eq('user_id', userId).eq('item_id', alert.itemId)
+      : await supabase.from('price_alerts').upsert({ user_id: userId, item_id: alert.itemId, target_price: alert.targetPrice });
+  if (error) throw new Error(friendly(error.message));
+}
+
+/* ------------------------------------------------------------------ */
+/* AI söhbət tarixçəsi                                                 */
+/* ------------------------------------------------------------------ */
+
+export interface StoredMessage {
+  role: 'user' | 'assistant';
+  text: string;
+  itemIds: string[];
+  engine?: 'ai' | 'rules';
+}
+
+export async function fetchChat(userId: string): Promise<StoredMessage[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('chat_messages')
+    .select('role, body, item_ids, engine')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(60);
+  if (error) return [];
+  return ((data ?? []) as Row[])
+    .reverse()
+    .map((r) => ({
+      role: r.role === 'assistant' ? 'assistant' : 'user',
+      text: str(r.body),
+      itemIds: strList(r.item_ids),
+      engine: r.engine === 'ai' || r.engine === 'rules' ? r.engine : undefined,
+    }));
+}
+
+export async function appendChat(userId: string, msg: StoredMessage): Promise<void> {
+  if (!supabase) return;
+  await supabase.from('chat_messages').insert({ user_id: userId, role: msg.role, body: msg.text, item_ids: msg.itemIds, engine: msg.engine ?? null });
+}
+
+export async function clearChat(userId: string): Promise<void> {
+  if (!supabase) return;
+  await supabase.from('chat_messages').delete().eq('user_id', userId);
 }

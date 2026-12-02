@@ -1,4 +1,4 @@
-import { Star } from 'lucide-react';
+import { Link2, Printer, Star } from 'lucide-react';
 import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ItemCard } from '../components/ItemCard';
@@ -6,13 +6,16 @@ import { ComparisonTable, EmptyNote, Panel, ScatterWidget, SentimentDonut, TopPi
 import { CATEGORIES, DATA_CATEGORIES, ITEMS, POPULAR_SEARCHES, PRICE_TRENDS, REVIEWS, getCategory, getItem } from '../data/mockData';
 import { fmtAZN, fmtCompact, fmtNumber } from '../lib/format';
 import { matchScore, metaForItems, runSearch } from '../lib/searchEngine';
-import type { DataCategoryId, Item, Review, ViewId } from '../types';
+import { buildTrend, trendRange } from '../lib/trends';
+import type { DataCategoryId, Item, PricePoint, Review, ViewId } from '../types';
 
-type Mode = Exclude<ViewId, 'home' | 'search' | 'chat'>;
+type Mode = Exclude<ViewId, 'home' | 'search' | 'chat' | 'favorites' | 'admin'>;
 
 interface Props {
   mode: Mode;
   live: boolean;
+  reviews: Review[];
+  history: PricePoint[];
   compareItems: Item[];
   results: Item[];
   favorites: string[];
@@ -22,6 +25,7 @@ interface Props {
   onClearCompare: () => void;
   onSearch: (query: string) => void;
   onCategory: (id: DataCategoryId) => void;
+  onToast: (text: string) => void;
 }
 
 const TITLES: Record<Mode, { title: string; lead: string }> = {
@@ -94,7 +98,7 @@ function Analytics() {
         <Kpi label="Orta reytinq" value={avg((i) => i.rating).toFixed(2)} />
         <Kpi label="Orta AI etibarlılıq balı" value={`${Math.round(avg((i) => i.reliability))}/100`} />
       </div>
-      <div className="grid gap-5 2xl:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 2xl:grid-cols-2">
         <Panel title="Elanlar üzrə qiymət (AZN)" hint={mixed ? 'Kirayə aylıq, satış tam qiymətlə; loqarifmik şkala' : 'Ucuzdan bahaya'}>
           <div style={{ height: Math.max(260, byPrice.length * 30) }}>
             <ResponsiveContainer width="100%" height="100%">
@@ -132,7 +136,7 @@ function Analytics() {
           </div>
         </Panel>
       </div>
-      <div className="grid gap-5 2xl:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 2xl:grid-cols-2">
         <ScatterWidget items={items} meta={meta} highlightId={best?.id} />
         <SentimentDonut items={items} focus={best} />
       </div>
@@ -140,13 +144,30 @@ function Analytics() {
   );
 }
 
-function Trends({ onSearch }: { onSearch: (q: string) => void }) {
-  const last = PRICE_TRENDS[PRICE_TRENDS.length - 1];
+function Trends({ onSearch, live, history }: { onSearch: (q: string) => void; live: boolean; history: PricePoint[] }) {
+  const real = live ? buildTrend(history) : null;
+  const data: Record<string, number | string>[] = real ?? PRICE_TRENDS;
+  const range = real ? trendRange(history) : null;
+  const first = data[0];
+  const last = data[data.length - 1];
+  const values = data.flatMap((r) => SERIES.map((s) => r[s.key])).filter((v): v is number => typeof v === 'number');
+  const lo = Math.floor(Math.min(100, ...values) / 2) * 2 - 2;
+  const hi = Math.ceil(Math.max(100, ...values) / 2) * 2 + 2;
   return (
     <div className="space-y-5">
+      {!real && (
+        <p className="rounded-xl border border-rate/40 bg-rate/10 px-4 py-3 text-sm text-amber-100">
+          {live
+            ? 'Qrafik hələ nümunə məlumatdır. Real trend üçün admin paneldə “Bugünkü qiymətləri qeyd et” düyməsini ən azı iki fərqli gündə basın (və ya README-dəki gündəlik avtomatik qeydi qurun).'
+            : 'Bu səhifədəki qiymət indeksi nümunə məlumatdır.'}
+        </p>
+      )}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {SERIES.map((s) => {
-          const change = last[s.key] - 100;
+          const start = typeof first[s.key] === 'number' ? (first[s.key] as number) : 100;
+          const end = typeof last[s.key] === 'number' ? (last[s.key] as number) : null;
+          if (end === null) return null;
+          const change = Math.round((end - start) * 10) / 10;
           return (
             <div key={s.key} className="card p-4">
               <div className="flex items-center gap-2 text-xs text-slate-400">
@@ -156,22 +177,22 @@ function Trends({ onSearch }: { onSearch: (q: string) => void }) {
                 {change >= 0 ? '+' : '−'}
                 {Math.abs(change)}%
               </div>
-              <div className="text-[11px] text-slate-500">12 ayda orta qiymət dəyişimi</div>
+              <div className="text-[11px] text-slate-500">{range ? `${range.from} – ${range.to} arası dəyişim` : '12 ayda orta qiymət dəyişimi'}</div>
             </div>
           );
         })}
       </div>
-      <Panel title="Qiymət indeksi" hint="Dekabr = 100">
+      <Panel title="Qiymət indeksi" hint={range ? `${range.from} = 100` : 'Dekabr = 100, nümunə'}>
         <div className="h-72">
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={PRICE_TRENDS} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+            <LineChart data={data} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
               <CartesianGrid stroke="#1E293B" strokeDasharray="3 4" />
               <XAxis dataKey="month" tick={axisTick} stroke="#1E293B" />
-              <YAxis domain={[88, 120]} tick={axisTick} stroke="#1E293B" width={36} />
+              <YAxis domain={[lo, hi]} tick={axisTick} stroke="#1E293B" width={36} />
               <Tooltip contentStyle={tipStyle} />
               <Legend iconType="circle" wrapperStyle={{ fontSize: 12, color: '#CBD5E1' }} />
               {SERIES.map((s) => (
-                <Line key={s.key} type="monotone" dataKey={s.key} name={getCategory(s.key)?.name} stroke={s.color} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+                <Line key={s.key} connectNulls type="monotone" dataKey={s.key} name={getCategory(s.key)?.name} stroke={s.color} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
               ))}
             </LineChart>
           </ResponsiveContainer>
@@ -225,11 +246,12 @@ const TONE_CLASS: Record<Review['tone'], string> = {
   negative: 'bg-rose-500/15 text-rose-300',
 };
 
-function Reviews() {
+function Reviews({ live, realReviews }: { live: boolean; realReviews: Review[] }) {
+  const source = live ? realReviews : REVIEWS;
   const [tone, setTone] = useState<Review['tone'] | 'all'>('all');
-  const list = REVIEWS.filter((r) => tone === 'all' || r.tone === tone);
+  const list = source.filter((r) => tone === 'all' || r.tone === tone);
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
       <div className="space-y-4">
         <div className="flex flex-wrap gap-2">
           {(Object.keys(TONE_LABEL) as (Review['tone'] | 'all')[]).map((t) => (
@@ -241,10 +263,13 @@ function Reviews() {
               className={`chip transition ${tone === t ? '!border-sky2/60 !bg-sky2/10 !text-sky2' : 'hover:text-white'}`}
             >
               {TONE_LABEL[t]}
-              <span className="num text-slate-500">{t === 'all' ? REVIEWS.length : REVIEWS.filter((r) => r.tone === t).length}</span>
+              <span className="num text-slate-500">{t === 'all' ? source.length : source.filter((r) => r.tone === t).length}</span>
             </button>
           ))}
         </div>
+        {list.length === 0 && (
+          <EmptyNote>{source.length === 0 ? 'Saytda hələ rəy yazılmayıb. Elanı açıb “Rəy yazın” bölməsindən ilk rəyi yazın.' : 'Bu növdə rəy yoxdur.'}</EmptyNote>
+        )}
         {list.map((r) => {
           const item = getItem(r.itemId);
           return (
@@ -254,7 +279,7 @@ function Reviews() {
                 <div className="mr-auto leading-tight">
                   <div className="text-sm font-medium text-white">{r.author}</div>
                   <div className="text-[11px] text-slate-500">
-                    {r.city}, {r.date}
+                    {[r.city, r.date].filter(Boolean).join(', ')}
                   </div>
                 </div>
                 <span className="inline-flex text-rate" aria-label={`${r.rating} ulduz`}>
@@ -287,6 +312,16 @@ export function InsightsView(p: Props) {
   const table = usingSelection ? p.compareItems : p.results.slice(0, 3);
   const pool = usingSelection ? p.compareItems : p.results.slice(0, 6);
 
+  const shareCompare = async () => {
+    const url = `${window.location.origin}${window.location.pathname}?compare=${encodeURIComponent(table.map((i) => i.id).join(','))}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      p.onToast('Müqayisə linki kopyalandı');
+    } catch {
+      window.prompt('Linki kopyalayın:', url);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <header>
@@ -300,23 +335,33 @@ export function InsightsView(p: Props) {
             {usingSelection ? (
               <>
                 <span>{p.compareItems.length} variant seçilib.</span>
-                <button type="button" className="btn-ghost !py-1.5 text-xs" onClick={p.onClearCompare}>
+                <button type="button" className="btn-ghost !py-1.5 text-xs print:hidden" onClick={p.onClearCompare}>
                   Seçimi təmizlə
                 </button>
               </>
             ) : (
               <span>Hələ ən azı iki variant seçilməyib, ona görə son axtarışın ilk nəticələri göstərilir. Kartlardakı “Müqayisə et” ilə öz seçiminizi edin.</span>
             )}
+            {table.length > 1 && (
+              <div className="ml-auto flex gap-2 print:hidden">
+                <button type="button" className="btn-ghost !py-1.5 text-xs" onClick={shareCompare}>
+                  <Link2 size={14} /> Linki kopyala
+                </button>
+                <button type="button" className="btn-ghost !py-1.5 text-xs" onClick={() => window.print()}>
+                  <Printer size={14} /> Çap et / PDF
+                </button>
+              </div>
+            )}
           </div>
           {table.length === 0 ? (
             <EmptyNote>Müqayisə üçün əvvəlcə axtarış edin və ya sol menyudan kateqoriya seçin.</EmptyNote>
           ) : (
             <>
-              <div className="grid gap-5 2xl:grid-cols-2">
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-5 2xl:grid-cols-2">
                 <ComparisonTable items={table} meta={metaForItems(table)} />
                 <ScatterWidget items={pool} meta={metaForItems(pool)} highlightId={[...table].sort((a, b) => matchScore(b) - matchScore(a))[0]?.id} />
               </div>
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 print:hidden">
                 {pool.map((item) => (
                   <ItemCard
                     key={item.id}
@@ -334,12 +379,12 @@ export function InsightsView(p: Props) {
         </div>
       )}
       {p.mode === 'analytics' && <Analytics />}
-      {p.mode === 'trends' && <Trends onSearch={p.onSearch} />}
+      {p.mode === 'trends' && <Trends onSearch={p.onSearch} live={p.live} history={p.history} />}
       {p.mode === 'recommendations' && <Recommendations onCategory={p.onCategory} />}
-      {p.mode === 'reviews' && <Reviews />}
+      {p.mode === 'reviews' && <Reviews live={p.live} realReviews={p.reviews} />}
       <p className="text-[11px] text-slate-600">
         {p.live
-          ? `Elanlar canlı bazadan gəlir (${ITEMS.length} elan). Qiymət indeksi və rəy nümunələri hələ nümayiş məlumatıdır.`
+          ? `Elanlar, saytda yazılmış rəylər və qiymət tarixçəsi canlı bazadan gəlir (${ITEMS.length} elan).`
           : `Bütün rəqəmlər nümayiş üçün hazırlanmış süni məlumatdır. ${CATEGORIES.filter((c) => c.hasData).length} kateqoriya üzrə ${ITEMS.length} elan.`}
       </p>
     </div>

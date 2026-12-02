@@ -1,0 +1,299 @@
+import { BellRing, Check, Heart, Loader2, MapPin, Scale, ShieldCheck, Star, ThumbsDown, ThumbsUp, Trash2, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import { getCategory } from '../data/mockData';
+import { fmtAZN, fmtMetric, fmtPrice } from '../lib/format';
+import type { Item, PriceAlert, Review, SessionUser } from '../types';
+import { ItemArt } from './ItemArt';
+import { Stars } from './ItemCard';
+
+interface Props {
+  item: Item;
+  reviews: Review[];
+  user: SessionUser | null;
+  live: boolean;
+  favorite: boolean;
+  compared: boolean;
+  compareFull: boolean;
+  alert: PriceAlert | null;
+  onClose: () => void;
+  onSignIn: () => void;
+  onToggleFavorite: (id: string) => void;
+  onToggleCompare: (id: string) => void;
+  onSetAlert: (itemId: string, targetPrice: number | null) => void;
+  onAddReview: (input: { rating: number; text: string; author: string; city: string }) => Promise<void>;
+  onDeleteReview: (review: Review) => Promise<void>;
+}
+
+function ReviewForm({ user, onSubmit }: { user: SessionUser; onSubmit: Props['onAddReview'] }) {
+  const [rating, setRating] = useState(0);
+  const [text, setText] = useState('');
+  const [author, setAuthor] = useState(user.email.split('@')[0]);
+  const [city, setCity] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!rating) return setError('Ulduz sayını seçin.');
+    if (text.trim().length < 10) return setError('Rəy ən azı 10 simvol olmalıdır.');
+    if (!author.trim()) return setError('Adınızı yazın.');
+    setBusy(true);
+    setError(null);
+    try {
+      await onSubmit({ rating, text: text.trim(), author: author.trim().slice(0, 60), city: city.trim() });
+      setText('');
+      setRating(0);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Rəyi göndərmək alınmadı.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="grid gap-3 rounded-xl border border-line p-4">
+      <p className="text-sm font-medium text-white">Rəy yazın</p>
+      <div className="flex items-center gap-1" role="radiogroup" aria-label="Qiymətləndirmə">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={rating === n}
+            aria-label={`${n} ulduz`}
+            onClick={() => setRating(n)}
+            className={`rounded p-0.5 ${n <= rating ? 'text-rate' : 'text-slate-600 hover:text-slate-400'}`}
+          >
+            <Star size={20} fill={n <= rating ? 'currentColor' : 'none'} strokeWidth={n <= rating ? 0 : 1.5} />
+          </button>
+        ))}
+      </div>
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} maxLength={1500} className="field" placeholder="Nəyi bəyəndiniz, nəyi yox?" aria-label="Rəyiniz" />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <input value={author} onChange={(e) => setAuthor(e.target.value)} maxLength={60} className="field" placeholder="Adınız" aria-label="Adınız" />
+        <input value={city} onChange={(e) => setCity(e.target.value)} maxLength={40} className="field" placeholder="Şəhər (istəyə görə)" aria-label="Şəhər" />
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-rose-300">
+          {error}
+        </p>
+      )}
+      <button type="submit" className="btn-primary justify-self-start" disabled={busy}>
+        {busy && <Loader2 size={16} className="animate-spin" />} Rəyi göndər
+      </button>
+    </form>
+  );
+}
+
+function AlertBox({ item, alert, onSetAlert }: { item: Item; alert: PriceAlert | null; onSetAlert: Props['onSetAlert'] }) {
+  const [value, setValue] = useState(alert ? String(alert.targetPrice) : String(Math.round(item.price * 0.95)));
+  const target = Number(value.replace(/\s/g, '').replace(',', '.'));
+  const valid = Number.isFinite(target) && target > 0;
+  const reached = alert && item.price <= alert.targetPrice;
+
+  return (
+    <div className="rounded-xl border border-line p-4">
+      <p className="flex items-center gap-2 text-sm font-medium text-white">
+        <BellRing size={16} className="text-rate" /> Qiymət xəbərdarlığı
+      </p>
+      {alert ? (
+        <p className={`mt-1.5 text-xs ${reached ? 'text-good' : 'text-slate-400'}`}>
+          {reached
+            ? `Qiymət hədəfinizə çatıb: ${fmtPrice(item)} ≤ ${fmtAZN(alert.targetPrice)}.`
+            : `Qiymət ${fmtAZN(alert.targetPrice)} və ya aşağı olanda zəng işarəsində bildiriş görünəcək.`}
+        </p>
+      ) : (
+        <p className="mt-1.5 text-xs text-slate-400">Qiymət seçdiyiniz həddə düşəndə zəng işarəsində bildiriş görünəcək.</p>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <label className="relative">
+          <span className="sr-only">Hədəf qiymət (AZN)</span>
+          <input value={value} onChange={(e) => setValue(e.target.value)} inputMode="decimal" className="field num w-36 pr-12" />
+          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500">AZN</span>
+        </label>
+        <button type="button" className="btn-ghost" disabled={!valid} onClick={() => onSetAlert(item.id, target)}>
+          {alert ? 'Yenilə' : 'Xəbər ver'}
+        </button>
+        {alert && (
+          <button type="button" className="text-xs text-slate-500 hover:text-white" onClick={() => onSetAlert(item.id, null)}>
+            Xəbərdarlığı sil
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function ItemDetail(p: Props) {
+  const { item } = p;
+  const meta = getCategory(item.category);
+  const own = p.user ? p.reviews.find((r) => r.userId === p.user?.id) : undefined;
+  const { onClose } = p;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = '';
+    };
+  }, [onClose]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center sm:p-6" onClick={p.onClose}>
+      <article
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="item-detail-title"
+        onClick={(e) => e.stopPropagation()}
+        className="card scroll-thin max-h-[94dvh] w-full max-w-3xl animate-rise overflow-y-auto rounded-b-none shadow-2xl sm:rounded-2xl"
+      >
+        <div className="relative h-40 sm:h-52">
+          <ItemArt item={item} className="h-full w-full" />
+          <button type="button" onClick={p.onClose} aria-label="Bağla" className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full border border-white/15 bg-night/70 text-slate-200 backdrop-blur hover:text-white">
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="grid gap-6 p-5 sm:p-6">
+          <header className="flex flex-wrap items-start gap-4">
+            <div className="min-w-0 flex-1">
+              <p className="text-xs text-slate-500">{meta?.name}</p>
+              <h2 id="item-detail-title" className="mt-0.5 text-xl font-bold text-white">
+                {item.title}
+              </h2>
+              <p className="mt-1 text-sm text-slate-400">{item.subtitle}</p>
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400">
+                {item.reviews > 0 ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Stars rating={item.rating} /> <span className="num">{item.reviews} rəy (mənbə)</span>
+                  </span>
+                ) : (
+                  <span>Mənbədə reytinq yoxdur</span>
+                )}
+                {item.reliability > 0 && (
+                  <span className="num inline-flex items-center gap-1">
+                    <ShieldCheck size={13} className="text-sky2" /> AI etibarlılıq balı {item.reliability}/100
+                  </span>
+                )}
+                {item.city && (
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin size={12} /> {item.city}
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="w-full sm:w-auto sm:text-right">
+              <div className="num text-2xl font-bold text-white">{fmtPrice(item)}</div>
+              <div className="mt-2 flex gap-2 sm:justify-end">
+                <button
+                  type="button"
+                  onClick={() => p.onToggleFavorite(item.id)}
+                  aria-pressed={p.favorite}
+                  className={`btn-ghost !py-1.5 text-xs ${p.favorite ? '!border-rose-400/60 !text-rose-300' : ''}`}
+                >
+                  <Heart size={14} fill={p.favorite ? 'currentColor' : 'none'} /> {p.favorite ? 'Seçilib' : 'Seçilmişlərə'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => p.onToggleCompare(item.id)}
+                  disabled={!p.compared && p.compareFull}
+                  aria-pressed={p.compared}
+                  className={`btn-ghost !py-1.5 text-xs ${p.compared ? '!border-sky2/60 !text-sky2' : ''}`}
+                >
+                  {p.compared ? <Check size={14} /> : <Scale size={14} />} Müqayisə
+                </button>
+              </div>
+            </div>
+          </header>
+
+          <div className="grid gap-5 md:grid-cols-2">
+            <section>
+              <h3 className="mb-2 text-sm font-semibold text-white">Xüsusiyyətlər</h3>
+              <dl className="divide-y divide-line rounded-xl border border-line text-sm">
+                {item.specs.map((s) => (
+                  <div key={s.label} className="flex justify-between gap-4 px-3 py-2">
+                    <dt className="text-slate-400">{s.label}</dt>
+                    <dd className="text-right text-slate-100">{s.value}</dd>
+                  </div>
+                ))}
+                {meta && item.metric > 0 && !item.specs.some((s) => s.label === meta.metricLabel) && (
+                  <div className="flex justify-between gap-4 px-3 py-2">
+                    <dt className="text-slate-400">{meta.metricLabel}</dt>
+                    <dd className="num text-right text-slate-100">{fmtMetric(item.metric, meta.metricUnit)}</dd>
+                  </div>
+                )}
+                {item.specs.length === 0 && !(meta && item.metric > 0) && <p className="px-3 py-2 text-slate-500">Məlumat yoxdur</p>}
+              </dl>
+            </section>
+            <AlertBox key={item.id + String(p.alert?.targetPrice)} item={item} alert={p.alert} onSetAlert={p.onSetAlert} />
+          </div>
+
+          {item.pros.length + item.cons.length > 0 && (
+            <div className="grid gap-4 text-sm sm:grid-cols-2">
+              <div>
+                <p className="mb-1.5 inline-flex items-center gap-1.5 font-semibold text-good">
+                  <ThumbsUp size={14} /> Üstünlüklər
+                </p>
+                <ul className="space-y-1 text-slate-300">
+                  {item.pros.map((x) => (
+                    <li key={x}>+ {x}</li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <p className="mb-1.5 inline-flex items-center gap-1.5 font-semibold text-rose-400">
+                  <ThumbsDown size={14} /> Çatışmazlıqlar
+                </p>
+                <ul className="space-y-1 text-slate-300">
+                  {item.cons.map((x) => (
+                    <li key={x}>− {x}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
+
+          <section className="grid gap-3">
+            <h3 className="text-sm font-semibold text-white">
+              Saytda yazılmış rəylər <span className="num font-normal text-slate-500">({p.reviews.length})</span>
+            </h3>
+            {p.reviews.length === 0 && <p className="text-sm text-slate-400">Hələ rəy yoxdur.{p.live ? ' İlk rəyi siz yazın.' : ''}</p>}
+            {p.reviews.map((r) => (
+              <div key={r.id} className="rounded-xl border border-line p-3">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                  <span className="font-medium text-white">{r.author}</span>
+                  <span className="text-slate-500">{[r.city, r.date].filter(Boolean).join(', ')}</span>
+                  <span className="ml-auto inline-flex text-rate" aria-label={`${r.rating} ulduz`}>
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <Star key={n} size={12} fill={n <= r.rating ? 'currentColor' : 'none'} strokeWidth={n <= r.rating ? 0 : 1.5} className={n <= r.rating ? '' : 'text-slate-600'} />
+                    ))}
+                  </span>
+                </div>
+                <p className="mt-2 text-sm leading-relaxed text-slate-200">{r.text}</p>
+                {p.user && r.userId === p.user.id && (
+                  <button type="button" onClick={() => p.onDeleteReview(r)} className="mt-2 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-rose-300">
+                    <Trash2 size={12} /> Rəyimi sil
+                  </button>
+                )}
+              </div>
+            ))}
+            {!p.live ? (
+              <p className="text-xs text-slate-500">Rəy yazmaq üçün canlı baza qoşulmalıdır.</p>
+            ) : !p.user ? (
+              <button type="button" onClick={p.onSignIn} className="btn-ghost justify-self-start">
+                Rəy yazmaq üçün daxil olun
+              </button>
+            ) : own ? null : (
+              <ReviewForm user={p.user} onSubmit={p.onAddReview} />
+            )}
+          </section>
+        </div>
+      </article>
+    </div>
+  );
+}

@@ -2,11 +2,13 @@ import {
   BarChart3,
   Bot,
   Crown,
+  Heart,
   Home,
   MessageSquareQuote,
   Scale,
   Search,
   Settings,
+  ShieldCheck,
   Sparkles,
   TrendingUp,
   X,
@@ -24,6 +26,7 @@ export const MENU: { id: ViewId; label: string; icon: LucideIcon }[] = [
   { id: 'trends', label: 'Trendlər', icon: TrendingUp },
   { id: 'recommendations', label: 'Tövsiyələr', icon: Sparkles },
   { id: 'reviews', label: 'Reylər', icon: MessageSquareQuote },
+  { id: 'favorites', label: 'Seçilmişlər', icon: Heart },
   { id: 'chat', label: 'AI Söhbət', icon: Bot },
 ];
 
@@ -31,6 +34,8 @@ interface Props {
   view: ViewId;
   activeCategory: CategoryId | null;
   compareCount: number;
+  favoritesCount: number;
+  isAdmin: boolean;
   userEmail: string | null;
   live: boolean;
   open: boolean;
@@ -41,12 +46,12 @@ interface Props {
   onToast: (text: string) => void;
 }
 
-export function Sidebar({ view, activeCategory, compareCount, userEmail, live, open, onSignIn, onClose, onNavigate, onCategory, onToast }: Props) {
+export function Sidebar({ view, activeCategory, compareCount, favoritesCount, isAdmin, userEmail, live, open, onSignIn, onClose, onNavigate, onCategory, onToast }: Props) {
   return (
     <>
       {open && <button type="button" aria-label="Menyunu bağla" className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={onClose} />}
       <aside
-        className={`scroll-thin fixed inset-y-0 left-0 z-40 flex w-[264px] flex-col overflow-y-auto border-r border-line bg-[#070D1E]/95 backdrop-blur-md transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+        className={`scroll-thin fixed inset-y-0 left-0 z-40 print:hidden flex w-[264px] flex-col overflow-y-auto border-r border-line bg-[#070D1E]/95 backdrop-blur-md transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -61,7 +66,7 @@ export function Sidebar({ view, activeCategory, compareCount, userEmail, live, o
 
         <nav className="px-3" aria-label="Əsas menyu">
           <ul className="space-y-0.5">
-            {MENU.map((m) => {
+            {[...MENU, ...(isAdmin ? [{ id: 'admin' as ViewId, label: 'Admin paneli', icon: ShieldCheck }] : [])].map((m) => {
               const active = view === m.id;
               return (
                 <li key={m.id}>
@@ -79,6 +84,9 @@ export function Sidebar({ view, activeCategory, compareCount, userEmail, live, o
                     {m.label}
                     {m.id === 'compare' && compareCount > 0 && (
                       <span className="num ml-auto rounded-full bg-sky2/15 px-2 py-0.5 text-[11px] font-semibold text-sky2">{compareCount}</span>
+                    )}
+                    {m.id === 'favorites' && favoritesCount > 0 && (
+                      <span className="num ml-auto rounded-full bg-rose-500/15 px-2 py-0.5 text-[11px] font-semibold text-rose-300">{favoritesCount}</span>
                     )}
                   </button>
                 </li>

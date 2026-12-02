@@ -35,7 +35,7 @@ export function SearchView(p: Props) {
   const tableMeta = metaForItems(tableItems);
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
       <div className="min-w-0 space-y-5">
         <header>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -128,7 +128,7 @@ export function SearchView(p: Props) {
               </details>
             )}
 
-            <div className="grid gap-5 2xl:grid-cols-2">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-5 2xl:grid-cols-2">
               <ComparisonTable
                 items={tableItems}
                 meta={tableMeta}

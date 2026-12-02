@@ -539,9 +539,3 @@ export const REVIEWS: Review[] = [
   { id: 'r11', itemId: 'home-sebail', author: 'Murad İ.', city: 'Bakı', rating: 5, tone: 'positive', date: '15 oktyabr 2026', text: 'Mənzərə şəkillərdəkindən də gözəldir. Baha olsa da mühafizə və dayanacaq buna dəyir.' },
   { id: 'r12', itemId: 'gtr-lp', author: 'Cavid A.', city: 'Bakı', rating: 5, tone: 'positive', date: '11 oktyabr 2026', text: 'Səsi qalın və isti gəlir, məşqdə Gibson-la yan-yana çaldıq, fərq çox az idi. Ağırdır, enli kəmər alın.' },
 ];
-
-export const NOTIFICATIONS: string[] = [
-  'Toyota Prius üçün orta qiymət bu həftə 2% düşdü',
-  'Yasamalda 3 yeni kirayə elanı əlavə olundu',
-  'Saxladığınız Yamaha Pacifica 112V yenidən satışdadır',
-];

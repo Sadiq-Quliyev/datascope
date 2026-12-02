@@ -1,19 +1,42 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthModal } from './components/AuthModal';
 import { Header } from './components/Header';
+import { ItemDetail } from './components/ItemDetail';
+import { MobileNav } from './components/MobileNav';
 import { Sidebar } from './components/Sidebar';
 import { COUNTRIES, getCategory, getItem, replaceItems } from './data/mockData';
-import { fetchFavorites, fetchListings, setFavorite } from './lib/api';
+import {
+  addReview,
+  appendChat,
+  clearChat,
+  deleteReview,
+  fetchAlerts,
+  fetchChat,
+  fetchFavorites,
+  fetchIsAdmin,
+  fetchListings,
+  fetchPriceHistory,
+  fetchReviews,
+  saveAlert,
+  setFavorite,
+} from './lib/api';
+import type { StoredMessage } from './lib/api';
+import { fmtPrice } from './lib/format';
+import { OpenItemContext } from './lib/itemContext';
 import { EMPTY_FILTERS, parseQuery, rebuildIndex, removeChip, runSearch } from './lib/searchEngine';
-import { supabase } from './lib/supabase';
-import type { CategoryId, ChatMessage, Filters, Item, QueryLang, ViewId } from './types';
+import { configError, supabase } from './lib/supabase';
+import type { CategoryId, ChatMessage, Filters, Item, PriceAlert, PricePoint, QueryLang, Review, SessionUser, ViewId } from './types';
+import { AdminView } from './views/AdminView';
 import { ChatView } from './views/ChatView';
+import { FavoritesView } from './views/FavoritesView';
 import { HomeView } from './views/HomeView';
 import { InsightsView } from './views/InsightsView';
 import { SearchView } from './views/SearchView';
 
 const RECENT_KEY = 'datascope.recent';
 const FAV_KEY = 'datascope.favorites';
+const ALERTS_KEY = 'datascope.alerts';
+const CHAT_KEY = 'datascope.chat';
 
 function load<T>(key: string, fallback: T): T {
   try {
@@ -32,6 +55,23 @@ function save(key: string, value: unknown) {
   }
 }
 
+const toStored = (m: Omit<ChatMessage, 'id'>): StoredMessage => ({
+  role: m.role,
+  text: m.text,
+  itemIds: m.items?.map((i) => i.id) ?? m.itemIds ?? [],
+  engine: m.engine,
+});
+
+/** Linkdə ?compare=a,b,c varsa, açılışda müqayisəyə əlavə olunur. */
+function readCompareParam(): string[] {
+  try {
+    const raw = new URLSearchParams(window.location.search).get('compare');
+    return raw ? raw.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 3) : [];
+  } catch {
+    return [];
+  }
+}
+
 export default function App() {
   const [view, setView] = useState<ViewId>('home');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -45,25 +85,54 @@ export default function App() {
 
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [favorites, setFavorites] = useState<string[]>(() => load<string[]>(FAV_KEY, []));
+  const [alerts, setAlerts] = useState<PriceAlert[]>(() => load<PriceAlert[]>(ALERTS_KEY, []));
   const [recent, setRecent] = useState<string[]>(() => load<string[]>(RECENT_KEY, []));
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [history, setHistory] = useState<PricePoint[]>([]);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [user, setUser] = useState<{ id: string; email: string } | null>(null);
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
-  /** Canlı bazadan elanlar yüklənəndə artır və nəticələri yenidən hesablatdırır. */
+  /** Canlı baza ilə əlaqə quruldu (cədvəl boş olsa belə). */
+  const [live, setLive] = useState(false);
+  const [dbEmpty, setDbEmpty] = useState(false);
+  /** Elanlar dəyişəndə artır və nəticələri yenidən hesablatdırır. */
   const [dataVersion, setDataVersion] = useState(0);
   const nextId = useRef(1);
   const toastTimer = useRef<number | undefined>(undefined);
+  const pendingCompare = useRef<string[]>(readCompareParam());
+
+  const userId = user?.id ?? null;
 
   useEffect(() => save(RECENT_KEY, recent), [recent]);
   useEffect(() => {
-    if (!user) save(FAV_KEY, favorites);
-  }, [favorites, user]);
+    if (!userId) save(FAV_KEY, favorites);
+  }, [favorites, userId]);
+  useEffect(() => {
+    if (!userId) save(ALERTS_KEY, alerts);
+  }, [alerts, userId]);
 
+  // dataVersion asılılıqdadır: elanlar bazadan yenilənəndə nəticələr yenidən hesablanır
   const results = useMemo(() => runSearch(filters), [filters, dataVersion]);
-  const compareItems = useMemo(
-    () => compareIds.map((id) => getItem(id)).filter((i): i is Item => Boolean(i)),
-      [compareIds, dataVersion],
+  const compareItems = useMemo(() => compareIds.map((id) => getItem(id)).filter((i): i is Item => Boolean(i)), [compareIds, dataVersion]);
+  const chatMessages = useMemo(
+    () => messages.map((m) => (m.itemIds ? { ...m, items: m.itemIds.map((id) => getItem(id)).filter((i): i is Item => Boolean(i)) } : m)),
+    [messages, dataVersion],
+  );
+  const reviewsByItem = useMemo(() => {
+    const map = new Map<string, Review[]>();
+    for (const r of reviews) map.set(r.itemId, [...(map.get(r.itemId) ?? []), r]);
+    return map;
+  }, [reviews]);
+  const notifications = useMemo(
+    () =>
+      alerts
+        .map((a) => ({ a, item: getItem(a.itemId) }))
+        .filter((x): x is { a: PriceAlert; item: Item } => Boolean(x.item) && x.item!.price <= x.a.targetPrice)
+        .map(({ item }) => ({ id: item.id, text: `“${item.title}” qiyməti hədəfinizə düşdü: indi ${fmtPrice(item)}` })),
+    [alerts, dataVersion],
   );
 
   const showToast = useCallback((text: string) => {
@@ -72,23 +141,63 @@ export default function App() {
     toastTimer.current = window.setTimeout(() => setToast(null), 3200);
   }, []);
 
-  // Canlı baza: elanlar
+  const navigate = useCallback((next: ViewId) => {
+    setView(next);
+    setSidebarOpen(false);
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  const applyPendingCompare = useCallback(() => {
+    const ids = pendingCompare.current.filter((id) => getItem(id));
+    pendingCompare.current = [];
+    if (ids.length) {
+      setCompareIds(ids);
+      navigate('compare');
+    }
+  }, [navigate]);
+
+  // .env.local səhvdirsə, demo rejimdə davam edib səbəbi göstəririk
   useEffect(() => {
-    if (!supabase) return;
+    if (configError) showToast(configError);
+  }, [showToast]);
+
+  /** Elanları və qiymət tarixçəsini bazadan (yenidən) yükləyir. */
+  const refreshListings = useCallback(async () => {
+    const items = await fetchListings();
+    setLive(true);
+    setDbEmpty(items.length === 0);
+    if (items.length > 0) {
+      replaceItems(items);
+      rebuildIndex();
+    }
+    setCompareIds((ids) => ids.filter((id) => getItem(id)));
+    setDataVersion((v) => v + 1);
+    fetchPriceHistory().then(setHistory);
+  }, []);
+
+  // Canlı baza: elanlar, rəylər
+  useEffect(() => {
+    if (!supabase) {
+      applyPendingCompare();
+      return;
+    }
     let cancelled = false;
-    fetchListings()
-      .then((items) => {
-        if (cancelled || items.length === 0) return;
-        replaceItems(items);
-        rebuildIndex();
-        setCompareIds([]);
-        setDataVersion((v) => v + 1);
+    refreshListings()
+      .catch(() => {
+        if (!cancelled) showToast('Canlı bazaya qoşulmaq alınmadı, demo məlumat göstərilir');
       })
-      .catch(() => showToast('Canlı bazaya qoşulmaq alınmadı, demo məlumat göstərilir'));
+      .finally(() => {
+        if (!cancelled) applyPendingCompare();
+      });
+    fetchReviews()
+      .then((list) => !cancelled && setReviews(list))
+      .catch(() => {
+        /* upgrade-v2.sql hələ işə salınmayıb: rəylər boş qalır */
+      });
     return () => {
       cancelled = true;
     };
-  }, [showToast]);
+  }, [showToast, refreshListings, applyPendingCompare]);
 
   // Hesab: sessiyanın izlənməsi
   useEffect(() => {
@@ -99,19 +208,28 @@ export default function App() {
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  // Hesab: seçilmişlərin yüklənməsi
-  const userId = user?.id ?? null;
+  // Hesab dəyişəndə: seçilmişlər, xəbərdarlıqlar, admin statusu, söhbət tarixçəsi
   useEffect(() => {
+    let cancelled = false;
+    const fromStored = (list: StoredMessage[]): ChatMessage[] => list.map((m) => ({ id: nextId.current++, role: m.role, text: m.text, itemIds: m.itemIds, engine: m.engine }));
+
     if (!userId) {
       setFavorites(load<string[]>(FAV_KEY, []));
+      setAlerts(load<PriceAlert[]>(ALERTS_KEY, []));
+      setMessages(fromStored(load<StoredMessage[]>(CHAT_KEY, [])));
+      setIsAdmin(false);
       return;
     }
-    let cancelled = false;
     fetchFavorites(userId)
-      .then((ids) => {
-        if (!cancelled) setFavorites(ids);
-      })
+      .then((ids) => !cancelled && setFavorites(ids))
       .catch(() => showToast('Seçilmişləri yükləmək alınmadı'));
+    fetchAlerts(userId)
+      .then((list) => !cancelled && setAlerts(list))
+      .catch(() => {
+        /* upgrade-v2.sql hələ işə salınmayıb */
+      });
+    fetchChat(userId).then((list) => !cancelled && setMessages(fromStored(list)));
+    fetchIsAdmin().then((v) => !cancelled && setIsAdmin(v));
     return () => {
       cancelled = true;
     };
@@ -119,13 +237,10 @@ export default function App() {
 
   const signOut = () => {
     if (!supabase) return;
-    supabase.auth.signOut().then(() => showToast('Hesabdan çıxdınız'));
-  };
-
-  const navigate = (next: ViewId) => {
-    setView(next);
-    setSidebarOpen(false);
-    window.scrollTo({ top: 0 });
+    supabase.auth.signOut().then(() => {
+      showToast('Hesabdan çıxdınız');
+      if (view === 'admin') navigate('home');
+    });
   };
 
   const search = (text: string) => {
@@ -192,116 +307,220 @@ export default function App() {
     setCompareIds((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
   };
 
+  const setAlert = (itemId: string, targetPrice: number | null) => {
+    const before = alerts;
+    setAlerts((list) => (targetPrice === null ? list.filter((a) => a.itemId !== itemId) : [...list.filter((a) => a.itemId !== itemId), { itemId, targetPrice }]));
+    showToast(targetPrice === null ? 'Xəbərdarlıq silindi' : 'Xəbərdarlıq quruldu');
+    if (user) {
+      saveAlert(user.id, { itemId, targetPrice } as PriceAlert | { itemId: string; targetPrice: null }).catch((err) => {
+        setAlerts(before);
+        showToast(err instanceof Error ? err.message : 'Xəbərdarlığı saxlamaq alınmadı');
+      });
+    }
+  };
+
   const appendMessage = (msg: Omit<ChatMessage, 'id'>) => {
     const id = nextId.current++;
-    setMessages((list) => [...list, { ...msg, id }]);
+    setMessages((list) => {
+      const next = [...list, { ...msg, id }];
+      if (!userId) save(CHAT_KEY, next.slice(-60).map(toStored));
+      return next;
+    });
+    if (userId) appendChat(userId, toStored(msg)).catch(() => undefined);
+  };
+
+  const clearMessages = () => {
+    setMessages([]);
+    if (userId) clearChat(userId).catch(() => undefined);
+    else save(CHAT_KEY, []);
   };
 
   const activeCategory = getCategory(filters.category)?.id ?? null;
+  const openItem = openId ? getItem(openId) : undefined;
 
   return (
-    <div className="flex min-h-screen">
-      <Sidebar
-        view={view}
-        activeCategory={activeCategory}
-        compareCount={compareIds.length}
-        userEmail={user?.email ?? null}
-        live={dataVersion > 0}
-        open={sidebarOpen}
-        onSignIn={() => setAuthOpen(true)}
-        onClose={() => setSidebarOpen(false)}
-        onNavigate={navigate}
-        onCategory={openCategory}
-        onToast={showToast}
-      />
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <Header
-          query={query}
-          country={country}
-          city={city}
-          filters={filters}
+    <OpenItemContext.Provider value={setOpenId}>
+      <div className="flex min-h-screen">
+        <Sidebar
+          view={view}
+          activeCategory={activeCategory}
+          compareCount={compareIds.length}
+          favoritesCount={favorites.length}
+          isAdmin={isAdmin}
           userEmail={user?.email ?? null}
+          live={live}
+          open={sidebarOpen}
           onSignIn={() => setAuthOpen(true)}
-          onSignOut={signOut}
-          onMenu={() => setSidebarOpen(true)}
-          onCountry={changeCountry}
-          onCity={changeCity}
-          onSearch={search}
-          onApplyFilters={applyFilters}
+          onClose={() => setSidebarOpen(false)}
+          onNavigate={navigate}
+          onCategory={openCategory}
           onToast={showToast}
         />
 
-        <main className="flex-1 px-4 py-5 sm:px-6 sm:py-6">
-          {view === 'home' && (
-            <HomeView
-              city={city}
-              recent={recent}
-              onSearch={search}
-              onCategory={openCategory}
-              onNavigate={navigate}
-              onQuick={quick}
-              onRemoveRecent={(q) => setRecent((list) => list.filter((x) => x !== q))}
-              onClearRecent={() => setRecent([])}
-            />
-          )}
-          {view === 'search' && (
-            <SearchView
-              query={query}
-              lang={lang}
-              understood={understood}
-              filters={filters}
-              results={results}
-              compareItems={compareItems}
-              compareIds={compareIds}
-              favorites={favorites}
-              onRemoveChip={(key) => setFilters((f) => removeChip(f, key))}
-              onResetFilters={() => {
-                setFilters(EMPTY_FILTERS);
-                setQuery('');
-              }}
-              onToggleFavorite={toggleFavorite}
-              onToggleCompare={toggleCompare}
-              onNavigate={navigate}
-            />
-          )}
-          {view === 'chat' && (
-            <ChatView
-              messages={messages}
-              category={activeCategory}
-              favorites={favorites}
-              compareIds={compareIds}
-              onAppend={appendMessage}
-              onClear={() => setMessages([])}
-              onToggleFavorite={toggleFavorite}
-              onToggleCompare={toggleCompare}
-            />
-          )}
-          {view !== 'home' && view !== 'search' && view !== 'chat' && (
-            <InsightsView
-              mode={view}
-              live={dataVersion > 0}
-              compareItems={compareItems}
-              results={results}
-              favorites={favorites}
-              compareIds={compareIds}
-              onToggleFavorite={toggleFavorite}
-              onToggleCompare={toggleCompare}
-              onClearCompare={() => setCompareIds([])}
-              onSearch={search}
-              onCategory={openCategory}
-            />
-          )}
-        </main>
-      </div>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Header
+            query={query}
+            country={country}
+            city={city}
+            filters={filters}
+            userEmail={user?.email ?? null}
+            isAdmin={isAdmin}
+            notifications={notifications}
+            onOpenNotification={setOpenId}
+            onAdmin={() => navigate('admin')}
+            onSignIn={() => setAuthOpen(true)}
+            onSignOut={signOut}
+            onMenu={() => setSidebarOpen(true)}
+            onCountry={changeCountry}
+            onCity={changeCity}
+            onSearch={search}
+            onApplyFilters={applyFilters}
+            onToast={showToast}
+          />
 
-      {authOpen && <AuthModal onClose={() => setAuthOpen(false)} onToast={showToast} />}
-
-      {toast && (
-        <div role="status" className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 animate-rise rounded-xl border border-line bg-panel px-4 py-2.5 text-sm text-slate-100 shadow-2xl">
-          {toast}
+          <main className="flex-1 px-4 pb-24 pt-5 sm:px-6 sm:pt-6 lg:pb-6">
+            {view === 'home' && (
+              <HomeView
+                city={city}
+                recent={recent}
+                onSearch={search}
+                onCategory={openCategory}
+                onNavigate={navigate}
+                onQuick={quick}
+                onRemoveRecent={(q) => setRecent((list) => list.filter((x) => x !== q))}
+                onClearRecent={() => setRecent([])}
+              />
+            )}
+            {view === 'search' && (
+              <SearchView
+                query={query}
+                lang={lang}
+                understood={understood}
+                filters={filters}
+                results={results}
+                compareItems={compareItems}
+                compareIds={compareIds}
+                favorites={favorites}
+                onRemoveChip={(key) => setFilters((f) => removeChip(f, key))}
+                onResetFilters={() => {
+                  setFilters(EMPTY_FILTERS);
+                  setQuery('');
+                }}
+                onToggleFavorite={toggleFavorite}
+                onToggleCompare={toggleCompare}
+                onNavigate={navigate}
+              />
+            )}
+            {view === 'chat' && (
+              <ChatView
+                messages={chatMessages}
+                category={activeCategory}
+                favorites={favorites}
+                compareIds={compareIds}
+                signedIn={Boolean(user)}
+                onAppend={appendMessage}
+                onClear={clearMessages}
+                onToggleFavorite={toggleFavorite}
+                onToggleCompare={toggleCompare}
+                onToast={showToast}
+              />
+            )}
+            {view === 'favorites' && (
+              <FavoritesView
+                favorites={favorites}
+                compareIds={compareIds}
+                alerts={alerts}
+                signedIn={Boolean(user)}
+                onToggleFavorite={toggleFavorite}
+                onToggleCompare={toggleCompare}
+                onNavigate={navigate}
+                onSignIn={() => setAuthOpen(true)}
+              />
+            )}
+            {view === 'admin' && (
+              <AdminView
+                isAdmin={isAdmin}
+                live={live}
+                dbEmpty={dbEmpty}
+                signedIn={Boolean(user)}
+                reviews={reviews}
+                dataVersion={dataVersion}
+                onChanged={refreshListings}
+                onReviewDeleted={(id) => setReviews((list) => list.filter((r) => r.id !== id))}
+                onSignIn={() => setAuthOpen(true)}
+                onToast={showToast}
+              />
+            )}
+            {view !== 'home' && view !== 'search' && view !== 'chat' && view !== 'favorites' && view !== 'admin' && (
+              <InsightsView
+                mode={view}
+                live={live}
+                reviews={reviews}
+                history={history}
+                compareItems={compareItems}
+                results={results}
+                favorites={favorites}
+                compareIds={compareIds}
+                onToggleFavorite={toggleFavorite}
+                onToggleCompare={toggleCompare}
+                onClearCompare={() => setCompareIds([])}
+                onSearch={search}
+                onCategory={openCategory}
+                onToast={showToast}
+              />
+            )}
+          </main>
         </div>
-      )}
-    </div>
+
+        <MobileNav view={view} favoritesCount={favorites.length} onNavigate={navigate} onMenu={() => setSidebarOpen(true)} />
+
+        {openItem && (
+          <ItemDetail
+            item={openItem}
+            reviews={reviewsByItem.get(openItem.id) ?? []}
+            user={user}
+            live={live}
+            favorite={favorites.includes(openItem.id)}
+            compared={compareIds.includes(openItem.id)}
+            compareFull={compareIds.length >= 3}
+            alert={alerts.find((a) => a.itemId === openItem.id) ?? null}
+            onClose={() => setOpenId(null)}
+            onSignIn={() => {
+              setOpenId(null);
+              setAuthOpen(true);
+            }}
+            onToggleFavorite={toggleFavorite}
+            onToggleCompare={toggleCompare}
+            onSetAlert={setAlert}
+            onAddReview={async (input) => {
+              if (!user) return;
+              const created = await addReview({ ...input, itemId: openItem.id, userId: user.id });
+              setReviews((list) => [created, ...list]);
+              showToast('Rəyiniz əlavə olundu');
+            }}
+            onDeleteReview={async (r) => {
+              try {
+                await deleteReview(r.id);
+                setReviews((list) => list.filter((x) => x.id !== r.id));
+                showToast('Rəy silindi');
+              } catch (err) {
+                showToast(err instanceof Error ? err.message : 'Silmək alınmadı');
+              }
+            }}
+          />
+        )}
+
+        {authOpen && <AuthModal onClose={() => setAuthOpen(false)} onToast={showToast} />}
+
+        {toast && (
+          <div
+            role="status"
+            className="fixed bottom-20 left-1/2 z-[60] w-max max-w-[90vw] -translate-x-1/2 animate-rise rounded-xl border border-line bg-panel px-4 py-2.5 text-sm text-slate-100 shadow-2xl lg:bottom-5"
+          >
+            {toast}
+          </div>
+        )}
+      </div>
+    </OpenItemContext.Provider>
   );
 }

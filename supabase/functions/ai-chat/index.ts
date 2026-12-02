@@ -7,6 +7,8 @@
 // Secrets (Supabase → Edge Functions → Secrets):
 //   GEMINI_API_KEY  (məcburi)  Google AI Studio-dan alınan açar
 //   GEMINI_MODEL    (istəyə görə) model adı; standart: gemini-flash-latest
+//   GEMINI_FALLBACK_MODEL (istəyə görə) əsas model yüklənmiş olanda sınanan ehtiyat model;
+//                   standart: gemini-flash-lite-latest
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -95,26 +97,46 @@ Deno.serve(async (req: Request) => {
 
   const userTurn = `${depth}\n\nlistings (JSON, ${listings.length} items):\n${JSON.stringify(listings)}\n\nQuestion: ${question}`;
 
-  let upstream: Response;
-  try {
-    upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+  const payload = JSON.stringify({
+    systemInstruction: { parts: [{ text: SYSTEM }] },
+    contents: [...history, { role: 'user', parts: [{ text: userTurn }] }],
+    generationConfig: { temperature: 0.3, responseMimeType: 'application/json' },
+  });
+  const callGemini = (name: string) =>
+    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(name)}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM }] },
-        contents: [...history, { role: 'user', parts: [{ text: userTurn }] }],
-        generationConfig: { temperature: 0.3, responseMimeType: 'application/json' },
-      }),
+      body: payload,
+      // Yüklənmiş model cavabı çox gecikdirə bilir: 10 saniyədən sonra növbəti cəhdə keçirik
+      signal: AbortSignal.timeout(10_000),
     });
-  } catch {
-    return json({ error: 'upstream_unreachable' }, 502);
+
+  // Google tərəfi müvəqqəti yüklənmiş olanda (500/503 və ya gecikmə) dərhal ehtiyat modelə keçirik.
+  const fallback = Deno.env.get('GEMINI_FALLBACK_MODEL') || 'gemini-flash-lite-latest';
+  const attempts = fallback !== model ? [model, fallback, fallback] : [model, model];
+  let upstream: Response | null = null;
+  let used = model;
+  for (let i = 0; i < attempts.length; i++) {
+    used = attempts[i];
+    try {
+      upstream = await callGemini(used);
+    } catch {
+      upstream = null;
+    }
+    if (upstream && upstream.ok) break;
+    const status = upstream?.status ?? 0;
+    const retryable = status === 0 || status === 500 || status === 503;
+    if (upstream) console.error('Gemini error', status, used, (await upstream.clone().text()).slice(0, 300));
+    else console.error('Gemini timeout or network error', used);
+    if (!retryable || i === attempts.length - 1) break;
+    await new Promise((resolve) => setTimeout(resolve, 400));
   }
 
+  if (!upstream) return json({ error: 'upstream_unreachable' }, 502);
   if (!upstream.ok) {
-    const detail = (await upstream.text()).slice(0, 300);
-    console.error('Gemini error', upstream.status, detail);
-    const error = upstream.status === 429 ? 'rate_limited' : upstream.status === 404 ? 'model_not_found' : 'upstream_error';
-    return json({ error, status: upstream.status, model }, 502);
+    const error =
+      upstream.status === 429 ? 'rate_limited' : upstream.status === 404 ? 'model_not_found' : upstream.status === 503 ? 'overloaded' : 'upstream_error';
+    return json({ error, status: upstream.status, model: used }, 502);
   }
 
   const data = await upstream.json();
@@ -122,5 +144,5 @@ Deno.serve(async (req: Request) => {
   const raw = parts.filter((p) => !p.thought && typeof p.text === 'string').map((p) => p.text).join('');
   if (!raw.trim()) return json({ error: 'empty_reply' }, 502);
 
-  return json({ ...parseReply(raw, allowedIds), model });
+  return json({ ...parseReply(raw, allowedIds), model: used });
 });

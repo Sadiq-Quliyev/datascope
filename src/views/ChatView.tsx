@@ -1,4 +1,4 @@
-import { Bot, Check, Database, Loader2, Send, Telescope, User } from 'lucide-react';
+import { Bot, Check, Copy, Database, Loader2, Send, Telescope, User } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ItemCard } from '../components/ItemCard';
@@ -32,11 +32,22 @@ interface Props {
   compareIds: string[];
   onAppend: (msg: Omit<ChatMessage, 'id'>) => void;
   onClear: () => void;
+  signedIn: boolean;
+  onToast: (text: string) => void;
   onToggleFavorite: (id: string) => void;
   onToggleCompare: (id: string) => void;
 }
 
-export function ChatView({ messages, category, favorites, compareIds, onAppend, onClear, onToggleFavorite, onToggleCompare }: Props) {
+export function ChatView({ messages, category, favorites, compareIds, signedIn, onAppend, onClear, onToggleFavorite, onToggleCompare, onToast }: Props) {
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      onToast('Cavab kopyalandı');
+    } catch {
+      onToast('Kopyalamaq alınmadı');
+    }
+  };
+
   const [input, setInput] = useState('');
   const [deep, setDeep] = useState(true);
   const [thinking, setThinking] = useState<{ steps: string[]; done: number } | null>(null);
@@ -104,16 +115,18 @@ export function ChatView({ messages, category, favorites, compareIds, onAppend, 
   const chipsToShow = messages.length === 0 ? SUGGESTIONS : lastItems.length ? FOLLOW_UPS : SUGGESTIONS.slice(0, 2);
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
       {/* Söhbət */}
-      <section className="card flex h-[calc(100vh-140px)] min-h-[520px] flex-col overflow-hidden">
+      <section className="card flex h-[calc(100dvh-236px)] min-h-[420px] flex-col overflow-hidden sm:h-[calc(100dvh-210px)] lg:h-[calc(100vh-140px)] lg:min-h-[520px]">
         <header className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3 sm:px-5">
           <div className="grid h-9 w-9 place-items-center rounded-xl bg-sky2/15 text-sky2">
             <Bot size={18} />
           </div>
           <div className="mr-auto leading-tight">
             <h1 className="text-sm font-semibold text-white">AI Söhbət</h1>
-            <p className="text-[11px] text-slate-400">Azərbaycan, ingilis və rus dillərində soruşa bilərsiniz</p>
+            <p className="text-[11px] text-slate-400">
+              AZ, EN, RU dillərində soruşun. {signedIn ? 'Söhbət hesabınızda saxlanılır.' : 'Söhbət bu brauzerdə saxlanılır.'}
+            </p>
           </div>
           <button
             type="button"
@@ -130,8 +143,8 @@ export function ChatView({ messages, category, favorites, compareIds, onAppend, 
             </span>
           </button>
           {messages.length > 0 && (
-            <button type="button" onClick={onClear} className="text-xs text-slate-500 hover:text-white">
-              Söhbəti təmizlə
+            <button type="button" onClick={onClear} disabled={Boolean(thinking)} className="text-xs text-slate-500 hover:text-white disabled:opacity-50">
+              Yeni söhbət
             </button>
           )}
         </header>
@@ -167,7 +180,7 @@ export function ChatView({ messages, category, favorites, compareIds, onAppend, 
                     {m.text}
                   </div>
                   {m.items && m.items.length > 0 && (
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
                       {m.items.map((item, idx) => (
                         <ItemCard
                           key={item.id}
@@ -183,11 +196,14 @@ export function ChatView({ messages, category, favorites, compareIds, onAppend, 
                       ))}
                     </div>
                   )}
-                  {backendConfigured && m.engine && (
-                    <p className="text-[11px] text-slate-500">
-                      {m.engine === 'ai' ? 'Cavabı AI modeli yazıb, elanlar bazadan götürülüb' : 'AI əlçatan olmadı, cavabı daxili mühərrik hazırlayıb'}
-                    </p>
-                  )}
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                    <button type="button" onClick={() => copy(m.text)} className="inline-flex items-center gap-1 hover:text-white">
+                      <Copy size={12} /> Kopyala
+                    </button>
+                    {backendConfigured && m.engine && (
+                      <span>{m.engine === 'ai' ? 'Cavabı AI modeli yazıb, elanlar bazadan götürülüb' : 'AI əlçatan olmadı, cavabı daxili mühərrik hazırlayıb'}</span>
+                    )}
+                  </div>
                   {m.sources && (
                     <div className="flex flex-wrap gap-2">
                       {m.sources.map((s) => (
