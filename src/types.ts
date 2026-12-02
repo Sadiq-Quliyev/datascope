@@ -92,6 +92,10 @@ export interface Filters {
   rooms?: number;
   lowFuel?: boolean;
   positive?: boolean;
+  /** Minimum reytinq (0–5) */
+  minRating?: number;
+  /** Minimum AI etibarlılıq balı (0–100) */
+  minReliability?: number;
   cheapFirst?: boolean;
   terms: string[];
 }

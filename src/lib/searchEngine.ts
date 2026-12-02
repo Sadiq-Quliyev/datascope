@@ -318,6 +318,8 @@ function matches(item: Item, f: Filters): boolean {
   if (f.rooms && item.rooms !== f.rooms) return false;
   if (f.lowFuel && !(item.category === 'cars' && item.metric <= LOW_FUEL_LIMIT)) return false;
   if (f.positive && item.rating < POSITIVE_RATING) return false;
+  if (f.minRating && item.rating < f.minRating) return false;
+  if (f.minReliability && item.reliability < f.minReliability) return false;
   const hay = HAYSTACKS.get(item.id) ?? '';
   return f.terms.every((t) => hay.includes(t));
 }
@@ -369,6 +371,8 @@ export function chipsFor(f: Filters): FilterChip[] {
   if (f.rooms) chips.push({ key: 'rooms', label: `Otaq sayı: ${f.rooms}` });
   if (f.lowFuel) chips.push({ key: 'lowFuel', label: 'Yanacaq sərfiyyatı: Az' });
   if (f.positive) chips.push({ key: 'positive', label: 'Reytinq: Müsbət' });
+  if (f.minRating) chips.push({ key: 'minRating', label: `Reytinq: ${f.minRating}★ və yuxarı` });
+  if (f.minReliability) chips.push({ key: 'minReliability', label: `Etibarlılıq: ${f.minReliability}+` });
   if (f.cheapFirst) chips.push({ key: 'cheapFirst', label: 'Sıralama: Əvvəlcə ucuz' });
   for (const t of f.terms) chips.push({ key: `term:${t}`, label: `Açar söz: ${TERM_LABELS.get(t) ?? t}` });
   return chips;
@@ -388,6 +392,8 @@ export function removeChip(f: Filters, key: string): Filters {
   else if (key === 'rooms') delete next.rooms;
   else if (key === 'lowFuel') delete next.lowFuel;
   else if (key === 'positive') delete next.positive;
+  else if (key === 'minRating') delete next.minRating;
+  else if (key === 'minReliability') delete next.minReliability;
   else if (key === 'cheapFirst') delete next.cheapFirst;
   return next;
 }

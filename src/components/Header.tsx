@@ -1,7 +1,7 @@
 import { Bell, ChevronDown, Globe, LogIn, LogOut, MapPin, Menu, Mic, Search, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { CATEGORIES, COUNTRIES } from '../data/mockData';
+import { CATEGORIES, COUNTRIES, ITEMS } from '../data/mockData';
 import type { CategoryId, Filters } from '../types';
 
 interface Props {
@@ -58,9 +58,36 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
   const [bellOpen, setBellOpen] = useState(false);
   const [userOpen, setUserOpen] = useState(false);
   const [maxPrice, setMaxPrice] = useState('');
+  const [minPrice, setMinPrice] = useState('');
 
   useEffect(() => setText(query), [query]);
   useEffect(() => setMaxPrice(filters.maxPrice ? String(filters.maxPrice) : ''), [filters.maxPrice]);
+  useEffect(() => setMinPrice(filters.minPrice ? String(filters.minPrice) : ''), [filters.minPrice]);
+
+  const applyPrice = () => {
+    const toNum = (v: string) => (v.trim() && Number(v) > 0 ? Number(v) : undefined);
+    let min = toNum(minPrice);
+    let max = toNum(maxPrice);
+    if (min !== undefined && max !== undefined && min > max) [min, max] = [max, min];
+    if (min !== filters.minPrice || max !== filters.maxPrice) onApplyFilters({ minPrice: min, maxPrice: max });
+  };
+
+  // Elanlarda rast gəlinən şəhərlər (süzgəc paneli üçün)
+  const itemCities = filtersOpen ? [...new Set(ITEMS.map((i) => i.city).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'az')) : [];
+  if (filters.city && filtersOpen && !itemCities.includes(filters.city)) itemCities.unshift(filters.city);
+
+  const activeCount = [
+    filters.category,
+    filters.minPrice !== undefined || filters.maxPrice !== undefined,
+    filters.city,
+    filters.deal,
+    filters.rooms,
+    filters.positive,
+    filters.minRating,
+    filters.minReliability,
+    filters.lowFuel,
+    filters.cheapFirst,
+  ].filter(Boolean).length;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -127,9 +154,12 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
               onClick={() => setFiltersOpen((v) => !v)}
               aria-expanded={filtersOpen}
               aria-label="Süzgəclər"
-              className={`grid h-8 w-8 place-items-center rounded-lg transition ${filtersOpen ? 'bg-sky2/15 text-sky2' : 'text-slate-400 hover:text-white'}`}
+              className={`relative grid h-8 w-8 place-items-center rounded-lg transition ${filtersOpen ? 'bg-sky2/15 text-sky2' : 'text-slate-400 hover:text-white'}`}
             >
               <SlidersHorizontal size={16} />
+              {activeCount > 0 && (
+                <span className="num absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-sky2 px-1 text-[10px] font-semibold text-night">{activeCount}</span>
+              )}
             </button>
             <button type="submit" className="btn-primary !rounded-xl !px-3.5 !py-1.5 text-xs">
               Axtar
@@ -230,7 +260,11 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
               Kateqoriya
               <select
                 value={filters.category ?? ''}
-                onChange={(e) => onApplyFilters({ category: (e.target.value || null) as CategoryId | null })}
+                onChange={(e) => {
+                  const category = (e.target.value || null) as CategoryId | null;
+                  // Kirayə/satış və otaq sayı yalnız əmlaka aiddir
+                  onApplyFilters(category === 'realestate' ? { category } : { category, deal: undefined, rooms: undefined });
+                }}
                 className="field !py-1.5"
               >
                 <option value="">Hamısı</option>
@@ -241,29 +275,135 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
                 ))}
               </select>
             </label>
+
+            <fieldset className="grid gap-1 text-slate-400">
+              <legend className="mb-1">Qiymət (AZN)</legend>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="number"
+                  min={0}
+                  value={minPrice}
+                  onChange={(e) => setMinPrice(e.target.value)}
+                  onBlur={applyPrice}
+                  onKeyDown={(e) => e.key === 'Enter' && applyPrice()}
+                  placeholder="min"
+                  aria-label="Minimum qiymət"
+                  className="field num w-24 !py-1.5"
+                />
+                <span className="text-slate-500">–</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={maxPrice}
+                  onChange={(e) => setMaxPrice(e.target.value)}
+                  onBlur={applyPrice}
+                  onKeyDown={(e) => e.key === 'Enter' && applyPrice()}
+                  placeholder="maks"
+                  aria-label="Maksimum qiymət"
+                  className="field num w-24 !py-1.5"
+                />
+              </div>
+            </fieldset>
+
             <label className="grid gap-1 text-slate-400">
-              Maksimum qiymət (AZN)
-              <input
-                type="number"
-                min={0}
-                value={maxPrice}
-                onChange={(e) => setMaxPrice(e.target.value)}
-                onBlur={() => onApplyFilters({ maxPrice: maxPrice ? Number(maxPrice) : undefined })}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') onApplyFilters({ maxPrice: maxPrice ? Number(maxPrice) : undefined });
-                }}
-                placeholder="məs. 30000"
-                className="field num w-40 !py-1.5"
-              />
+              Şəhər
+              <select value={filters.city ?? ''} onChange={(e) => onApplyFilters({ city: e.target.value || undefined })} className="field !py-1.5">
+                <option value="">Hamısı</option>
+                {itemCities.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
             </label>
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line px-3 py-2 text-slate-300">
-              <input type="checkbox" className="accent-sky-400" checked={Boolean(filters.positive)} onChange={(e) => onApplyFilters({ positive: e.target.checked || undefined })} />
-              Yalnız müsbət reytinq
+
+            <label className="grid gap-1 text-slate-400">
+              Reytinq
+              <select value={filters.minRating ?? ''} onChange={(e) => onApplyFilters({ minRating: e.target.value ? Number(e.target.value) : undefined })} className="field !py-1.5">
+                <option value="">İstənilən</option>
+                <option value="3">3★ və yuxarı</option>
+                <option value="4">4★ və yuxarı</option>
+                <option value="4.5">4.5★ və yuxarı</option>
+              </select>
             </label>
+
+            <label className="grid gap-1 text-slate-400">
+              AI etibarlılıq
+              <select value={filters.minReliability ?? ''} onChange={(e) => onApplyFilters({ minReliability: e.target.value ? Number(e.target.value) : undefined })} className="field !py-1.5">
+                <option value="">İstənilən</option>
+                <option value="60">60+</option>
+                <option value="70">70+</option>
+                <option value="80">80+</option>
+                <option value="90">90+</option>
+              </select>
+            </label>
+
+            {(filters.category === 'realestate' || !filters.category) && (
+              <>
+                <label className="grid gap-1 text-slate-400">
+                  Elan növü
+                  <select
+                    value={filters.deal ?? ''}
+                    onChange={(e) => {
+                      const deal = (e.target.value || undefined) as Filters['deal'];
+                      onApplyFilters(deal ? { deal, category: 'realestate' } : { deal });
+                    }}
+                    className="field !py-1.5"
+                  >
+                    <option value="">Hamısı</option>
+                    <option value="rent">Kirayə</option>
+                    <option value="sale">Satılır</option>
+                  </select>
+                </label>
+                <label className="grid gap-1 text-slate-400">
+                  Otaq sayı
+                  <select
+                    value={filters.rooms ?? ''}
+                    onChange={(e) => {
+                      const rooms = e.target.value ? Number(e.target.value) : undefined;
+                      onApplyFilters(rooms ? { rooms, category: 'realestate' } : { rooms });
+                    }}
+                    className="field !py-1.5"
+                  >
+                    <option value="">İstənilən</option>
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <option key={n} value={n}>
+                        {n} otaq
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
+
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line px-3 py-2 text-slate-300">
               <input type="checkbox" className="accent-sky-400" checked={Boolean(filters.cheapFirst)} onChange={(e) => onApplyFilters({ cheapFirst: e.target.checked || undefined })} />
               Əvvəlcə ucuz
             </label>
+
+            {activeCount > 0 && (
+              <button
+                type="button"
+                className="px-1 py-2 text-slate-400 underline-offset-2 hover:text-white hover:underline"
+                onClick={() =>
+                  onApplyFilters({
+                    category: null,
+                    minPrice: undefined,
+                    maxPrice: undefined,
+                    city: undefined,
+                    deal: undefined,
+                    rooms: undefined,
+                    positive: undefined,
+                    minRating: undefined,
+                    minReliability: undefined,
+                    lowFuel: undefined,
+                    cheapFirst: undefined,
+                  })
+                }
+              >
+                Süzgəcləri sıfırla
+              </button>
+            )}
           </div>
         </div>
       )}
