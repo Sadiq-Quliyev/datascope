@@ -11,6 +11,8 @@ import type {
   QueryLang,
   Sentiment,
 } from '../types';
+import { CHAT_TEXTS, chatLang } from './chatI18n';
+import type { ChatTexts } from './chatI18n';
 import { fmtAZN, fmtMetric } from './format';
 
 /* ------------------------------------------------------------------ */
@@ -433,6 +435,8 @@ export interface ChatAnswer {
   items: Item[];
   /** Sıralanmış namizədlər (AI modelinə kontekst kimi göndərilir) */
   pool?: Item[];
+  /** Cavabın dili */
+  lang?: QueryLang;
   sources?: ChatSource[];
 }
 
@@ -446,10 +450,10 @@ const ASK_REVIEWS = makeMatcher(['rəy', 'review', 'отзыв', 'şikayət', 'm
 
 const lc = (t: string) => (/^\p{Lu}\p{Ll}/u.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t);
 
-const line = (i: Item, n: number) =>
-  `${n}. ${i.title} — ${fmtAZN(i.price)}${i.priceUnit ?? ''}` +
-  (i.reviews > 0 ? `, reytinq ${i.rating.toFixed(1)}` : ', hələ rəy yoxdur') +
-  (i.reliability > 0 ? `, AI etibarlılıq balı ${i.reliability}/100` : '');
+const line = (t: ChatTexts, i: Item, n: number) =>
+  `${n}. ${i.title} — ${fmtAZN(i.price)}${t.unit(i.priceUnit)}` +
+  (i.reviews > 0 ? t.rating(i.rating.toFixed(1)) : t.noReviewsYet) +
+  (i.reliability > 0 ? t.reliability(i.reliability) : '');
 
 /** Real elanlarda rəy xülasəsi olmaya bilər: boş hissələr cümləyə düşmür. */
 const sentence = (prefix: string, parts: (string | undefined)[], suffix = '.') => {
@@ -514,7 +518,6 @@ export function unknownWords(question: string): string[] {
   return out;
 }
 
-const NOT_FOUND_TIP = 'Başqa sözlə yazmağı və ya yazılışı yoxlamağı sınayın.';
 
 /* ------------------------------------------------------------------ */
 /* Qısa söhbət: salam, sağ ol, necəsən...                              */
@@ -526,7 +529,7 @@ const SMALL_TALK: { kind: 'hello' | 'how' | 'thanks' | 'bye' | 'who'; words: str
   { kind: 'how', words: ['necesen', 'necesiz', 'nətərsən', 'netersen', 'neters', 'nece', 'necesen?', 'how', 'are', 'you', 'как', 'дела', 'ты', 'вы', 'nasilsin', 'yaxsiyam', 'yaxsi', 'sen', 'siz', 'ne', 'var'] },
   { kind: 'thanks', words: ['sagol', 'sag', 'ol', 'olun', 'sagolun', 'tesekkur', 'tesekkurler', 'tsk', 'cox', 'thanks', 'thank', 'thx', 'спасибо', 'благодарю', 'ela', 'super', 'ok', 'oldu', 'yaxsi', 'baa', 'basa', 'dusdum', 'aydindir'] },
   { kind: 'bye', words: ['helelik', 'sagolun', 'gorusenedek', 'bye', 'goodbye', 'пока', 'до', 'свидания', 'xudahafiz'] },
-  { kind: 'who', words: ['sen', 'siz', 'kimsen', 'kimsiz', 'kim', 'nesen', 'ne', 'edirsen', 'ede', 'bilirsen', 'bilersen', 'komek', 'kömək', 'help', 'who', 'what', 'can', 'do', 'кто', 'что', 'умеешь', 'помощь', 'sual'] },
+  { kind: 'who', words: ['sen', 'siz', 'kimsen', 'kimsiz', 'kim', 'nesen', 'ne', 'edirsen', 'ede', 'bilirsen', 'bilersen', 'komek', 'kömək', 'help', 'who', 'what', 'can', 'do', 'are', 'you', 'кто', 'что', 'умеешь', 'помощь', 'sual'] },
 ];
 const SMALL_TALK_WORDS = new Set(SMALL_TALK.flatMap((g) => g.words.map(normalize)));
 
@@ -545,24 +548,17 @@ export function smallTalk(question: string): (typeof SMALL_TALK)[number]['kind']
   return order.reduce((best, k) => (score(k) > score(best) ? k : best), 'hello' as (typeof order)[number]);
 }
 
-const CAPABILITIES =
-  'Sizə elan axtarmaqda, qiymətləri və rəyləri müqayisə etməkdə kömək edirəm. Məsələn soruşa bilərsiniz: “30 000 manata qədər etibarlı avtomobil”, “Bakıda 2 otaqlı kirayə mənzil” və ya “oyun üçün noutbuk 2000 AZN-ə qədər”.';
-
-const SMALL_TALK_REPLY: Record<NonNullable<ReturnType<typeof smallTalk>>, string> = {
-  hello: `Salam! 👋 Mən DataScope AI köməkçisiyəm. ${CAPABILITIES} Nə axtarırsınız?`,
-  how: 'Yaxşıyam, sağ olun! 😊 Sizə necə kömək edə bilərəm? Hansı elanı axtarırsınız?',
-  thanks: 'Dəyməz! Başqa sualınız olsa, yazın. 🙂',
-  bye: 'Sağ olun, uğurlar! Yenə gözləyirik. 👋',
-  who: `Mən DataScope AI-yam. ${CAPABILITIES}`,
-};
-
 export function answerQuestion(
   question: string,
-  ctx: { lastItems: Item[]; category: CategoryId | null; deep: boolean },
+  ctx: { lastItems: Item[]; category: CategoryId | null; deep: boolean; prevLang?: QueryLang },
 ): ChatAnswer {
+  // Cavab sualın dilində verilir (az/en/ru); dil bilinmirsə əvvəlki sualın dili
+  const lang = chatLang(question, ctx.prevLang);
+  const t = CHAT_TEXTS[lang];
+
   // Salam, sağ ol və s.: elan axtarmırıq, əvvəlki nəticələri də təkrar göstərmirik
   const chat = smallTalk(question);
-  if (chat) return { text: SMALL_TALK_REPLY[chat], items: [], pool: [] };
+  if (chat) return { text: t[chat], items: [], pool: [], lang };
 
   const norm = normalize(question);
   const tokens = tokenize(norm);
@@ -586,34 +582,20 @@ export function answerQuestion(
 
   const cat = getCategory(f.category);
   if (cat && categoryCount(cat.id) === 0) {
-    const filled = CATEGORIES.filter((c) => categoryCount(c.id) > 0).map((c) => c.name.toLowerCase());
-    return {
-      text: `“${cat.name}” kateqoriyasında hələ elan yoxdur. Hazırda bu kateqoriyalar üzrə soruşa bilərsiniz: ${filled.join(', ')}.`,
-      items: [],
-    };
+    const filled = CATEGORIES.filter((c) => categoryCount(c.id) > 0).map((c) => t.categoryName(c.id).toLowerCase());
+    return { text: t.emptyCategory(t.categoryName(cat.id), filled), items: [], lang };
   }
   // Sorğuda bazada olmayan şey varsa (məs. "Ferrari"), oxşar elanlar göstərmək əvəzinə açıq deyirik
   if (!followUp) {
     const missing = unknownWords(question);
     if (missing.length) {
-      const what = missing.map((w) => `“${w}”`).join(', ');
-      const inCat = cat && categoryCount(cat.id) > 0 ? ` “${cat.name}” kateqoriyasında isə ${categoryCount(cat.id)} elan var, onlara baxmaq üçün sadəcə “${cat.name.toLowerCase()}” yazın.` : '';
-      return { text: `Təəssüf ki, ${what} üzrə elan yoxdur.${inCat} ${NOT_FOUND_TIP}`.trim(), items: [], pool: [] };
+      const what = missing.map((w) => (lang === 'ru' ? `«${w}»` : `“${w}”`)).join(', ');
+      const inCat = cat && categoryCount(cat.id) > 0 ? { name: t.categoryName(cat.id), count: categoryCount(cat.id) } : undefined;
+      return { text: t.missing(what, inCat), items: [], pool: [], lang };
     }
   }
-  if (!parsed.understood && !followUp) {
-    return {
-      text: 'Sorğunu tam anlamadım. Kateqoriya və büdcəni yazın, məsələn: “1000 manata qədər ən yaxşı elektrik gitara” və ya “Bakıda 2 otaqlı kirayə mənzil”.',
-      items: [],
-    };
-  }
-  if (!pool.length) {
-    return {
-      text: 'Belə elan yoxdur: bu şərtlərə uyğun heç nə tapılmadı. Büdcəni artırmağı və ya şəhər süzgəcini çıxarmağı yoxlayın.',
-      items: [],
-      pool: [],
-    };
-  }
+  if (!parsed.understood && !followUp) return { text: t.notUnderstood, items: [], lang };
+  if (!pool.length) return { text: t.noneFound, items: [], pool: [], lang };
 
   const meta = metaForItems(pool);
   let ranked = pool;
@@ -623,57 +605,54 @@ export function answerQuestion(
   if (ASK_RELIABLE(norm, tokens)) {
     ranked = [...pool].sort((a, b) => b.reliability - a.reliability || b.rating - a.rating);
     const [a, b] = ranked;
-    intro = `Etibarlılığa görə birinci yer: ${a.title} (${a.reliability}/100, ${a.reviews} rəy əsasında).`;
-    if (a.reliability === 0) intro = 'Bu elanlar üçün etibarlılıq balı hələ hesablanmayıb, ona görə ümumi uyğunluğa görə sıralanıb.';
-    else if (b) outro = [`${b.title} ${a.reliability - b.reliability} bal geridədir.`, sentence(`${a.title} üçün ən çox qeyd olunan üstünlük: `, [a.pros[0]])].filter(Boolean).join(' ');
+    intro = t.reliableTop(a.title, a.reliability, a.reviews);
+    if (a.reliability === 0) intro = t.reliableNoData;
+    else if (b) outro = [t.behind(b.title, a.reliability - b.reliability), sentence(t.topPro(a.title), [a.pros[0]])].filter(Boolean).join(' ');
   } else if (ASK_CHEAPEST(norm, tokens) || f.cheapFirst) {
     ranked = [...pool].sort((a, b) => a.price - b.price);
     const a = ranked[0];
-    intro = `Ən ucuz seçim: ${a.title}, ${fmtAZN(a.price)}${a.priceUnit ?? ''}.`;
-    outro = sentence('Diqqət: ', [a.cons[0]]);
+    intro = t.cheapest(a.title, `${fmtAZN(a.price)}${t.unit(a.priceUnit)}`);
+    outro = sentence(t.caution, [a.cons[0]]);
   } else if (ASK_COMPARE(norm, tokens)) {
     const [a, b] = ranked;
     intro = b
-      ? `${a.title} və ${b.title} müqayisəsi: qiymət fərqi ${fmtAZN(Math.abs(a.price - b.price))}` +
-        (a.reliability > 0 && b.reliability > 0 ? `, etibarlılıq ${a.reliability} və ${b.reliability} bal.` : '.')
-      : `Müqayisə üçün yalnız bir uyğun variant var: ${a.title}.`;
+      ? t.compare(a.title, b.title, fmtAZN(Math.abs(a.price - b.price)), a.reliability > 0 && b.reliability > 0 ? [a.reliability, b.reliability] : undefined)
+      : t.compareOnlyOne(a.title);
     if (meta && b && a.metric > 0 && b.metric > 0) {
       const better = (meta.lowerIsBetter ? a.metric <= b.metric : a.metric >= b.metric) ? a : b;
-      outro = `${meta.metricLabel} üzrə ${better.title} öndədir (${fmtMetric(better.metric, meta.metricUnit)}). Tam cədvəl sağ paneldədir.`;
+      outro = t.metricLead(t.metricLabel(meta.id), better.title, fmtMetric(better.metric, meta.metricUnit));
     }
   } else if (ASK_REVIEWS(norm, tokens)) {
     const a = ranked[0];
     const sent = avgSentiment(ranked.slice(0, 3));
-    intro = `İlk üç variant üzrə rəylərin ${sent.positive}%-i müsbət, ${sent.negative}%-i mənfidir.`;
-    outro = [sentence(`${a.title} haqqında ən çox təriflənən: `, [a.pros[0]]), sentence('Ən çox şikayət: ', [a.cons[0]])].filter(Boolean).join(' ');
-    if (sent.positive + sent.negative === 0) intro = 'Bu variantlar üçün hələ rəy toplanmayıb.';
+    intro = t.reviewStats(sent.positive, sent.negative);
+    outro = [sentence(t.mostPraised(a.title), [a.pros[0]]), sentence(t.mostComplaint, [a.cons[0]])].filter(Boolean).join(' ');
+    if (sent.positive + sent.negative === 0) intro = t.noReviews;
   } else {
     const a = ranked[0];
-    const lead = f.maxPrice !== undefined ? `${fmtAZN(f.maxPrice)} büdcə daxilində ən yaxşı seçim` : 'Ən yaxşı seçim';
-    intro = `${lead}: ${a.title} (${fmtAZN(a.price)}${a.priceUnit ?? ''}).`;
-    outro = [sentence('Səbəb: ', [a.pros[0], a.pros[1]]), sentence('Nəzərə alın: ', [a.cons[0]])].filter(Boolean).join(' ');
+    intro = t.best(a.title, `${fmtAZN(a.price)}${t.unit(a.priceUnit)}`, f.maxPrice !== undefined ? fmtAZN(f.maxPrice) : undefined);
+    outro = [sentence(t.reason, [a.pros[0], a.pros[1]]), sentence(t.consider, [a.cons[0]])].filter(Boolean).join(' ');
   }
 
   const top = ranked.slice(0, 3);
-  const list = top.map((i, n) => line(i, n + 1)).join('\n');
-  const count = `Uyğun gələn ${pool.length} elandan ilk ${top.length}:`;
-  let text = [intro, count, list, outro].filter(Boolean).join('\n\n');
+  const list = top.map((i, n) => line(t, i, n + 1)).join('\n');
+  let text = [intro, t.count(pool.length, top.length), list, outro].filter(Boolean).join('\n\n');
 
   let sources: ChatSource[] | undefined;
   if (ctx.deep) {
     const reviews = pool.reduce((n, i) => n + i.reviews, 0);
-    const scope = meta ? meta.name : 'Bütün kateqoriyalar';
+    const scope = meta ? t.categoryName(meta.id) : t.allCategories;
     sources = [
-      { label: `Elan bazası (${scope})`, count: pool.length },
-      { label: 'İstifadəçi rəyləri', count: reviews },
-      { label: 'Texniki göstəricilər', count: pool.length * 3 },
+      { label: t.sourceListings(scope), count: pool.length },
+      { label: t.sourceReviews, count: reviews },
+      { label: t.sourceSpecs, count: pool.length * 3 },
     ];
     const prices = pool.map((i) => i.price).sort((a, b) => a - b);
     const median = prices[Math.floor(prices.length / 2)];
-    text += `\n\nDərin araşdırma: ${pool.length} elan və ${reviews} rəy təhlil olundu. Median qiymət ${fmtAZN(median)}, aralıq ${fmtAZN(prices[0])} – ${fmtAZN(prices[prices.length - 1])}.`;
+    text += `\n\n${t.deep(pool.length, reviews, fmtAZN(median), fmtAZN(prices[0]), fmtAZN(prices[prices.length - 1]))}`;
   }
 
-  return { text, items: top, pool: ranked.slice(0, 12), sources };
+  return { text, items: top, pool: ranked.slice(0, 12), sources, lang };
 }
 
 export function isDataCategory(id: CategoryId | null): id is DataCategoryId {

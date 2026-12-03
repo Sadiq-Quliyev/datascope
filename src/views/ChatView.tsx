@@ -4,6 +4,7 @@ import type { FormEvent } from 'react';
 import { ItemCard } from '../components/ItemCard';
 import { ComparisonTable, EmptyNote, Panel, ScatterWidget, SentimentDonut } from '../components/Widgets';
 import { askAI } from '../lib/aiClient';
+import { chatLang } from '../lib/chatI18n';
 import { answerQuestion, metaForItems } from '../lib/searchEngine';
 import { backendConfigured } from '../lib/supabase';
 import type { CategoryId, ChatMessage, Item } from '../types';
@@ -140,7 +141,10 @@ export function ChatView({
       timers.current.push(window.setTimeout(() => setThinking((t) => (t ? { ...t, done: i + 1 } : t)), (i + 1) * delay));
     });
     // Uyğun elanları daxili mühərrik seçir; real AI qoşulubsa, cavab mətnini o yazır.
-    const rules = answerQuestion(text, { lastItems: lastItemsRef.current, category, deep: wasDeep });
+    // Dili bilinməyən sual (məs. "Toyota Prius") əvvəlki sualın dilində cavablanır
+    const prevQuestion = [...messagesRef.current].reverse().find((m) => m.role === 'user');
+    const prevLang = prevQuestion ? chatLang(prevQuestion.text) : undefined;
+    const rules = answerQuestion(text, { lastItems: lastItemsRef.current, category, deep: wasDeep, prevLang });
     const candidates = rules.pool ?? rules.items;
     const aiRequest = backendConfigured ? askAI(text, candidates, messagesRef.current, wasDeep) : Promise.resolve(null);
 
