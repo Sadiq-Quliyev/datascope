@@ -1,0 +1,23 @@
+{
+  "name": "DataScope AI",
+  "short_name": "DataScope",
+  "description": "Avtomobil, əmlak, elektronika və digər elanları bir yerdə axtarın, qiymətləri və rəyləri müqayisə edin.",
+  "lang": "az",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "background_color": "#060B19",
+  "theme_color": "#060B19",
+  "categories": ["shopping", "productivity"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "shortcuts": [
+    { "name": "AI söhbət", "url": "/?view=chat", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

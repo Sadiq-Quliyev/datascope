@@ -114,7 +114,8 @@ function readCompareParam(): string[] {
 }
 
 export default function App() {
-  const [view, setView] = useState<ViewId>('home');
+  // Proqram ikonunun "AI söhbət" qısayolu /?view=chat ilə açır
+  const [view, setView] = useState<ViewId>(() => (new URLSearchParams(window.location.search).get('view') === 'chat' ? 'chat' : 'home'));
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);

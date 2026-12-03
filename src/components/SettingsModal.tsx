@@ -1,8 +1,9 @@
-import { Bell, Database, KeyRound, Loader2, LogOut, MapPin, Monitor, Moon, Palette, Search, Sun, Trash2, X } from 'lucide-react';
+import { Bell, Database, Download, KeyRound, Loader2, LogOut, MapPin, Monitor, Moon, Palette, Search, Sun, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { COUNTRIES } from '../data/mockData';
 import type { Settings, Theme } from '../lib/settings';
+import { canInstall, isInstalled, onInstallChange, promptInstall } from '../lib/install';
 import { supabase } from '../lib/supabase';
 
 interface Props {
@@ -40,6 +41,39 @@ function Toggle({ label, hint, checked, onChange }: { label: string; hint?: stri
       </span>
       <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-sky-400" />
     </label>
+  );
+}
+
+/** Saytı masaüstü proqramı kimi quraşdırmaq */
+function InstallApp({ onToast }: { onToast: (text: string) => void }) {
+  const [, rerender] = useState(0);
+  useEffect(() => onInstallChange(() => rerender((n) => n + 1)), []);
+  const installed = isInstalled();
+  const ready = canInstall();
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-line px-3 py-2.5 text-sm">
+      <span className="text-slate-200">
+        {installed ? 'DataScope proqram kimi açılıb' : 'DataScope-u proqram kimi quraşdır'}
+        <span className="mt-0.5 block text-xs text-slate-500">
+          {installed
+            ? 'Proqram ayrıca pəncərədə işləyir və həmişə saytın son versiyasını göstərir.'
+            : ready
+              ? 'Masaüstündə və Başlat menyusunda ikon yaranır, ayrıca pəncərədə açılır.'
+              : 'Chrome və ya Edge-də ünvan sətrinin sağındakı “Quraşdır” ikonuna basın. Safari (Mac): Fayl → Dock-a əlavə et. Telefonda: Paylaş → Əsas ekrana əlavə et.'}
+        </span>
+      </span>
+      {!installed && ready && (
+        <button
+          type="button"
+          className="btn-primary shrink-0 !py-1.5 text-xs"
+          onClick={async () => {
+            if (await promptInstall()) onToast('DataScope quraşdırıldı');
+          }}
+        >
+          <Download size={14} /> Quraşdır
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -185,6 +219,10 @@ export function SettingsModal(p: Props) {
                 </button>
               ))}
             </div>
+          </Section>
+
+          <Section icon={<Download size={14} />} title="Proqram">
+            <InstallApp onToast={p.onToast} />
           </Section>
 
           <Section icon={<MapPin size={14} />} title="Məkan">
