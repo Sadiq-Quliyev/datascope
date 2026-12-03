@@ -44,6 +44,7 @@ datascope-ai/
 ├─ supabase/upgrade-v5.sql        # istifadəçini bloklamaq
 ├─ supabase/upgrade-v6.sql        # adminlər üçün iki addımlı doğrulama (2FA)
 ├─ supabase/upgrade-v7.sql        # elan şəkilləri
+├─ supabase/upgrade-v8.sql        # AI söhbət tarixçəsi (ayrı söhbətlər)
 ├─ supabase/functions/ai-chat/    # Gemini-yə müraciət edən Edge Function
 ├─ scripts/import-listings.mjs    # rəsmi API-dən elan yükləmə
 └─ src/
@@ -218,6 +219,10 @@ Bloklanan istifadəçi hesabına daxil ola bilmir, açıq sessiyası bağlanır 
 - **`npm run scrape`:** turbo.az, bina.az, tap.az, lalafo.az, iTicket və Wolt elanlarının əsas şəkli avtomatik götürülür.
 
 Şəkli olmayan və ya açılmayan elanlarda kateqoriya illüstrasiyası göstərilir. Başqa saytların şəkilləri o saytların serverindən göstərilir: elan silinəndə şəkil də itə bilər, şəkillərin müəllif hüququ isə satıcılara və həmin saytlara məxsusdur.
+
+### AI söhbət tarixçəsi
+
+AI söhbətdə başlıqdakı saat ikonu keçmiş söhbətlərin siyahısını açır: söhbətə qayıtmaq, silmək və ya yeni söhbət başlamaq olar. Hesaba daxil olmuş istifadəçinin söhbətləri bazada saxlanılır. Bunun üçün `upgrade-v7.sql`-dən sonra `supabase/upgrade-v8.sql` faylını işə salın. Bu edilməsə, bütün mesajlar səhifə yenilənəndə bir söhbət kimi görünür. Qonaqların söhbətləri brauzerdə saxlanılır.
 
 ### Admin üçün iki addımlı doğrulama (2FA)
 

@@ -9,11 +9,14 @@ import { Sidebar } from './components/Sidebar';
 import { COUNTRIES, getCategory, getItem, replaceItems } from './data/mockData';
 import {
   addReview,
+  LEGACY_CHAT,
   appendChat,
+  chatTitle,
   clearChat,
+  deleteChatConversation,
   deleteReview,
   fetchAlerts,
-  fetchChat,
+  fetchChats,
   fetchFavorites,
   fetchAdminStatus,
   fetchListings,
@@ -22,7 +25,7 @@ import {
   saveAlert,
   setFavorite,
 } from './lib/api';
-import type { StoredMessage } from './lib/api';
+import type { StoredConversation, StoredMessage } from './lib/api';
 import { fmtPrice } from './lib/format';
 import { OpenItemContext } from './lib/itemContext';
 import { SettingsContext, applyTheme, loadSettings, saveSettings } from './lib/settings';
@@ -43,6 +46,22 @@ const RECENT_KEY = 'datascope.recent';
 const FAV_KEY = 'datascope.favorites';
 const ALERTS_KEY = 'datascope.alerts';
 const CHAT_KEY = 'datascope.chat';
+const CHATS_KEY = 'datascope.chats';
+const MAX_CHATS = 40;
+const MAX_CHAT_MESSAGES = 80;
+
+/** Bir söhbət (mesajları ilə) */
+interface Conversation {
+  id: string;
+  title: string;
+  updatedAt: number;
+  messages: ChatMessage[];
+}
+
+const newChatId = () =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
 
 function load<T>(key: string, fallback: T): T {
   try {
@@ -67,6 +86,22 @@ const toStored = (m: Omit<ChatMessage, 'id'>): StoredMessage => ({
   itemIds: m.items?.map((i) => i.id) ?? m.itemIds ?? [],
   engine: m.engine,
 });
+
+const saveLocalChats = (list: Conversation[]) =>
+  save(
+    CHATS_KEY,
+    list.map((c): StoredConversation => ({ id: c.id, title: c.title, updatedAt: c.updatedAt, messages: c.messages.map(toStored) })),
+  );
+
+/** Qonaq üçün brauzerdəki söhbətlər; köhnə tək söhbət ("datascope.chat") da köçürülür */
+function loadLocalChats(): StoredConversation[] {
+  const list = load<StoredConversation[] | null>(CHATS_KEY, null);
+  if (Array.isArray(list)) return list.filter((c) => c && typeof c.id === 'string' && Array.isArray(c.messages));
+  const old = load<StoredMessage[]>(CHAT_KEY, []);
+  if (!old.length) return [];
+  const first = old.find((m) => m.role === 'user');
+  return [{ id: LEGACY_CHAT, title: chatTitle(first?.text ?? ''), updatedAt: Date.now(), messages: old }];
+}
 
 /** Linkdə ?compare=a,b,c varsa, açılışda müqayisəyə əlavə olunur. */
 function readCompareParam(): string[] {
@@ -95,7 +130,13 @@ export default function App() {
   const [favorites, setFavorites] = useState<string[]>(() => load<string[]>(FAV_KEY, []));
   const [alerts, setAlerts] = useState<PriceAlert[]>(() => load<PriceAlert[]>(ALERTS_KEY, []));
   const [recent, setRecent] = useState<string[]>(() => load<string[]>(RECENT_KEY, []));
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [chats, setChats] = useState<Conversation[]>([]);
+  /** Açıq söhbət; null: yeni (hələ boş) söhbət */
+  const [activeChat, setActiveChat] = useState<string | null>(null);
+  const activeChatRef = useRef<string | null>(null);
+  activeChatRef.current = activeChat;
+  const messages = useMemo(() => chats.find((c) => c.id === activeChat)?.messages ?? [], [chats, activeChat]);
+  const chatMessageCount = chats.reduce((n, c) => n + c.messages.length, 0);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [history, setHistory] = useState<PricePoint[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -242,11 +283,15 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     const fromStored = (list: StoredMessage[]): ChatMessage[] => list.map((m) => ({ id: nextId.current++, role: m.role, text: m.text, itemIds: m.itemIds, engine: m.engine }));
+    const showChats = (list: StoredConversation[]) => {
+      setChats(list.map((c) => ({ ...c, messages: fromStored(c.messages) })));
+      setActiveChat(null);
+    };
 
     if (!userId) {
       setFavorites(load<string[]>(FAV_KEY, []));
       setAlerts(load<PriceAlert[]>(ALERTS_KEY, []));
-      setMessages(fromStored(load<StoredMessage[]>(CHAT_KEY, [])));
+      showChats(loadLocalChats());
       setIsAdmin(false);
       setAdminVerified(false);
       setMfaOpen(false);
@@ -260,7 +305,7 @@ export default function App() {
       .catch(() => {
         /* upgrade-v2.sql hələ işə salınmayıb */
       });
-    fetchChat(userId).then((list) => !cancelled && setMessages(fromStored(list)));
+    fetchChats(userId).then((list) => !cancelled && showChats(list));
     // Admin girişindən sonra əlavə doğrulama: kod hələ yazılmayıbsa pəncərə açılır
     fetchAdminStatus().then((s) => {
       if (cancelled) return;
@@ -382,18 +427,47 @@ export default function App() {
 
   const appendMessage = (msg: Omit<ChatMessage, 'id'>) => {
     const id = nextId.current++;
-    setMessages((list) => {
-      const next = [...list, { ...msg, id }];
-      if (!userId) save(CHAT_KEY, next.slice(-60).map(toStored));
+    // Boş (yeni) söhbətdə ilk mesaj yeni söhbət yaradır
+    let chatId = activeChatRef.current;
+    if (!chatId) {
+      chatId = newChatId();
+      activeChatRef.current = chatId;
+      setActiveChat(chatId);
+    }
+    const target = chatId;
+    setChats((list) => {
+      const now = Date.now();
+      const existing = list.find((c) => c.id === target);
+      const updated: Conversation = existing
+        ? { ...existing, updatedAt: now, messages: [...existing.messages, { ...msg, id }].slice(-MAX_CHAT_MESSAGES) }
+        : { id: target, title: chatTitle(msg.role === 'user' ? msg.text : ''), updatedAt: now, messages: [{ ...msg, id }] };
+      const next = [updated, ...list.filter((c) => c.id !== target)].slice(0, MAX_CHATS);
+      if (!userId) saveLocalChats(next);
       return next;
     });
-    if (userId) appendChat(userId, toStored(msg)).catch(() => undefined);
+    if (userId) appendChat(userId, target, toStored(msg)).catch(() => undefined);
+  };
+
+  const newChat = () => setActiveChat(null);
+
+  const deleteConversation = (chatId: string) => {
+    setChats((list) => {
+      const next = list.filter((c) => c.id !== chatId);
+      if (!userId) saveLocalChats(next);
+      return next;
+    });
+    if (activeChatRef.current === chatId) setActiveChat(null);
+    if (userId) deleteChatConversation(userId, chatId).catch(() => undefined);
   };
 
   const clearMessages = () => {
-    setMessages([]);
+    setChats([]);
+    setActiveChat(null);
     if (userId) clearChat(userId).catch(() => undefined);
-    else save(CHAT_KEY, []);
+    else {
+      save(CHATS_KEY, []);
+      save(CHAT_KEY, []);
+    }
   };
 
   const activeCategory = getCategory(filters.category)?.id ?? null;
@@ -480,8 +554,13 @@ export default function App() {
                 favorites={favorites}
                 compareIds={compareIds}
                 signedIn={Boolean(user)}
+                chats={chats.map((c) => ({ id: c.id, title: c.title, updatedAt: c.updatedAt, count: c.messages.length }))}
+                activeChat={activeChat}
+                onSelectChat={setActiveChat}
+                onNewChat={newChat}
+                onDeleteChat={deleteConversation}
+                onClearChats={clearMessages}
                 onAppend={appendMessage}
-                onClear={clearMessages}
                 onToggleFavorite={toggleFavorite}
                 onToggleCompare={toggleCompare}
                 onToast={showToast}
@@ -611,7 +690,7 @@ export default function App() {
           <SettingsModal
             settings={settings}
             userEmail={user?.email ?? null}
-            counts={{ recent: recent.length, chat: messages.length, favorites: favorites.length }}
+            counts={{ recent: recent.length, chat: chatMessageCount, favorites: favorites.length }}
             onChange={updateSettings}
             onClearRecent={() => {
               setRecent([]);

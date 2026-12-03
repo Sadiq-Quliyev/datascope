@@ -1,4 +1,4 @@
-import { Bot, Check, Copy, Database, Loader2, Send, Telescope, Trash2, User } from 'lucide-react';
+import { Bot, Check, Copy, Database, History, Loader2, MessageSquare, Plus, Send, Telescope, Trash2, User, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ItemCard } from '../components/ItemCard';
@@ -25,20 +25,64 @@ const SUGGESTIONS = [
 ];
 const FOLLOW_UPS = ['Bu modellər arasında hansı daha etibarlıdır?', 'Ən ucuzu hansıdır?', 'Bunları müqayisə et', 'Rəylərdə nə deyilir?'];
 
+/** Tarixçədə göstərilən söhbət */
+export interface ChatSummary {
+  id: string;
+  title: string;
+  updatedAt: number;
+  count: number;
+}
+
+/** "bu gün 14:05", "dünən", "3 dek" */
+function when(ts: number): string {
+  if (!ts) return '';
+  const d = new Date(ts);
+  const now = new Date();
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(now) - day(d)) / 86_400_000);
+  const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  if (diff === 0) return `bu gün ${time}`;
+  if (diff === 1) return `dünən ${time}`;
+  // Brauzerlərin çoxunda Azərbaycan ay adları yoxdur, ona görə özümüz yazırıq
+  const month = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avq', 'sen', 'okt', 'noy', 'dek'][d.getMonth()];
+  return `${d.getDate()} ${month}${d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''}`;
+}
+
 interface Props {
   messages: ChatMessage[];
+  chats: ChatSummary[];
+  activeChat: string | null;
+  onSelectChat: (id: string) => void;
+  onNewChat: () => void;
+  onDeleteChat: (id: string) => void;
+  onClearChats: () => void;
   category: CategoryId | null;
   favorites: string[];
   compareIds: string[];
   onAppend: (msg: Omit<ChatMessage, 'id'>) => void;
-  onClear: () => void;
   signedIn: boolean;
   onToast: (text: string) => void;
   onToggleFavorite: (id: string) => void;
   onToggleCompare: (id: string) => void;
 }
 
-export function ChatView({ messages, category, favorites, compareIds, signedIn, onAppend, onClear, onToggleFavorite, onToggleCompare, onToast }: Props) {
+export function ChatView({
+  messages,
+  chats,
+  activeChat,
+  onSelectChat,
+  onNewChat,
+  onDeleteChat,
+  onClearChats,
+  category,
+  favorites,
+  compareIds,
+  signedIn,
+  onAppend,
+  onToggleFavorite,
+  onToggleCompare,
+  onToast,
+}: Props) {
   const copy = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -52,6 +96,15 @@ export function ChatView({ messages, category, favorites, compareIds, signedIn, 
   const [deep, setDeep] = useState(true);
   const [thinking, setThinking] = useState<{ steps: string[]; done: number } | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  /** Tarixçədə silinməsi təsdiq gözləyən söhbət; 'all': hamısı */
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+
+  // Söhbət dəyişəndə açıq təsdiqlər bağlanır
+  useEffect(() => {
+    setConfirmClear(false);
+    setConfirmDelete(null);
+  }, [activeChat]);
   const timers = useRef<number[]>([]);
   const endRef = useRef<HTMLDivElement | null>(null);
 
@@ -118,11 +171,22 @@ export function ChatView({ messages, category, favorites, compareIds, signedIn, 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
       {/* Söhbət */}
-      <section className="card flex h-[calc(100dvh-236px)] min-h-[420px] flex-col overflow-hidden sm:h-[calc(100dvh-210px)] lg:h-[calc(100vh-140px)] lg:min-h-[520px]">
+      <section className="card relative flex h-[calc(100dvh-236px)] min-h-[420px] flex-col overflow-hidden sm:h-[calc(100dvh-210px)] lg:h-[calc(100vh-140px)] lg:min-h-[520px]">
         <header className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3 sm:px-5">
-          <div className="grid h-9 w-9 place-items-center rounded-xl bg-sky2/15 text-sky2">
-            <Bot size={18} />
-          </div>
+          <button
+            type="button"
+            onClick={() => setHistoryOpen((v) => !v)}
+            aria-expanded={historyOpen}
+            aria-controls="chat-history"
+            title="Söhbət tarixçəsi"
+            className={`relative grid h-9 w-9 place-items-center rounded-xl transition ${historyOpen ? 'bg-sky2 text-[#fff]' : 'bg-sky2/15 text-sky2 hover:bg-sky2/25'}`}
+          >
+            <History size={18} />
+            <span className="sr-only">Söhbət tarixçəsi</span>
+            {chats.length > 0 && (
+              <span className="num absolute -right-1.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-[10px] font-semibold text-[#fff]">{chats.length}</span>
+            )}
+          </button>
           <div className="mr-auto leading-tight">
             <h1 className="text-sm font-semibold text-white">AI Söhbət</h1>
             <p className="text-[11px] text-slate-400">
@@ -143,17 +207,22 @@ export function ChatView({ messages, category, favorites, compareIds, signedIn, 
               <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all ${deep ? 'left-3.5' : 'left-0.5'}`} />
             </span>
           </button>
+          {messages.length > 0 && !confirmClear && (
+            <button type="button" onClick={onNewChat} disabled={Boolean(thinking)} title="Bu söhbət tarixçədə qalır" className="btn-ghost !px-3 !py-1.5 text-xs">
+              <Plus size={14} /> Yeni söhbət
+            </button>
+          )}
           {messages.length > 0 &&
             (confirmClear ? (
               <span className="flex items-center gap-1.5 text-xs text-slate-300">
-                Söhbət silinsin?
+                Bu söhbət silinsin?
                 <button
                   type="button"
                   className="btn-ghost !border-rose-500/50 !px-2.5 !py-1 text-xs !text-rose-300"
                   onClick={() => {
-                    onClear();
+                    if (activeChat) onDeleteChat(activeChat);
                     setConfirmClear(false);
-                    onToast('Söhbət təmizləndi');
+                    onToast('Söhbət silindi');
                   }}
                 >
                   Bəli, sil
@@ -167,13 +236,129 @@ export function ChatView({ messages, category, favorites, compareIds, signedIn, 
                 type="button"
                 onClick={() => setConfirmClear(true)}
                 disabled={Boolean(thinking)}
-                title="Bütün mesajları sil və yeni söhbətə başla"
+                title="Bu söhbəti tarixçədən sil"
                 className="btn-ghost !px-3 !py-1.5 text-xs hover:!border-rose-500/50 hover:!text-rose-300"
               >
-                <Trash2 size={14} /> Təmizlə
+                <Trash2 size={14} /> Sil
               </button>
             ))}
         </header>
+
+        {/* Söhbət tarixçəsi */}
+        {historyOpen && (
+          <>
+            <button type="button" aria-label="Tarixçəni bağla" className="absolute inset-0 z-10 bg-black/40" onClick={() => setHistoryOpen(false)} />
+            <aside id="chat-history" className="auth-in absolute inset-y-0 left-0 z-20 flex w-[min(320px,90%)] flex-col border-r border-line bg-panel shadow-2xl">
+              <div className="flex items-center gap-2 border-b border-line px-4 py-3">
+                <History size={16} className="text-sky2" />
+                <h2 className="mr-auto text-sm font-semibold text-white">Söhbət tarixçəsi</h2>
+                <button type="button" onClick={() => setHistoryOpen(false)} aria-label="Bağla" className="rounded-lg p-1 text-slate-400 hover:text-white">
+                  <X size={16} />
+                </button>
+              </div>
+              <div className="px-3 pt-3">
+                <button
+                  type="button"
+                  disabled={Boolean(thinking)}
+                  onClick={() => {
+                    onNewChat();
+                    setHistoryOpen(false);
+                  }}
+                  className="btn-primary w-full !py-2 text-sm"
+                >
+                  <Plus size={15} /> Yeni söhbət
+                </button>
+              </div>
+              <ul className="scroll-thin flex-1 space-y-1 overflow-y-auto p-3">
+                {chats.length === 0 && <li className="px-2 py-6 text-center text-xs text-slate-500">Hələ söhbət yoxdur. İlk sualınızı yazın, burada görünəcək.</li>}
+                {chats.map((c) => {
+                  const active = c.id === activeChat;
+                  return (
+                    <li key={c.id} className="group relative">
+                      {confirmDelete === c.id ? (
+                        <div className="flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-slate-200">
+                          <span className="mr-auto">Silinsin?</span>
+                          <button
+                            type="button"
+                            className="rounded-lg px-2 py-1 font-semibold text-rose-300 hover:bg-rose-500/20"
+                            onClick={() => {
+                              onDeleteChat(c.id);
+                              setConfirmDelete(null);
+                            }}
+                          >
+                            Sil
+                          </button>
+                          <button type="button" className="rounded-lg px-2 py-1 text-slate-400 hover:text-white" onClick={() => setConfirmDelete(null)}>
+                            Xeyr
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            disabled={Boolean(thinking)}
+                            onClick={() => {
+                              onSelectChat(c.id);
+                              setHistoryOpen(false);
+                            }}
+                            aria-current={active ? 'true' : undefined}
+                            className={`flex w-full items-start gap-2.5 rounded-xl border px-3 py-2.5 pr-9 text-left transition disabled:opacity-60 ${
+                              active ? 'border-sky2/50 bg-sky2/10' : 'border-transparent hover:border-line hover:bg-white/[0.03]'
+                            }`}
+                          >
+                            <MessageSquare size={15} className={`mt-0.5 shrink-0 ${active ? 'text-sky2' : 'text-slate-500'}`} />
+                            <span className="min-w-0">
+                              <span className={`block truncate text-sm ${active ? 'font-semibold text-white' : 'text-slate-200'}`}>{c.title}</span>
+                              <span className="num block text-[11px] text-slate-500">
+                                {when(c.updatedAt)} · {c.count} mesaj
+                              </span>
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(thinking)}
+                            onClick={() => setConfirmDelete(c.id)}
+                            aria-label={`“${c.title}” söhbətini sil`}
+                            className="absolute right-2 top-2.5 rounded-lg p-1 text-slate-500 opacity-0 transition hover:text-rose-300 focus:opacity-100 group-hover:opacity-100"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              {chats.length > 0 && (
+                <div className="border-t border-line px-3 py-2.5 text-xs">
+                  {confirmDelete === 'all' ? (
+                    <div className="flex items-center gap-2">
+                      <span className="mr-auto text-slate-300">Bütün söhbətlər silinsin?</span>
+                      <button
+                        type="button"
+                        className="rounded-lg px-2 py-1 font-semibold text-rose-300 hover:bg-rose-500/20"
+                        onClick={() => {
+                          onClearChats();
+                          setConfirmDelete(null);
+                          onToast('Söhbət tarixçəsi təmizləndi');
+                        }}
+                      >
+                        Bəli
+                      </button>
+                      <button type="button" className="rounded-lg px-2 py-1 text-slate-400 hover:text-white" onClick={() => setConfirmDelete(null)}>
+                        Xeyr
+                      </button>
+                    </div>
+                  ) : (
+                    <button type="button" disabled={Boolean(thinking)} onClick={() => setConfirmDelete('all')} className="inline-flex items-center gap-1.5 text-slate-500 hover:text-rose-300">
+                      <Trash2 size={13} /> Bütün tarixçəni sil
+                    </button>
+                  )}
+                </div>
+              )}
+            </aside>
+          </>
+        )}
 
         <div className="scroll-thin flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-5" aria-live="polite">
           {messages.length === 0 && !thinking && (

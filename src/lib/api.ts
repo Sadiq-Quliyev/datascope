@@ -424,28 +424,69 @@ export interface StoredMessage {
   engine?: 'ai' | 'rules';
 }
 
-export async function fetchChat(userId: string): Promise<StoredMessage[]> {
+/** Bir söhbət: başlıq ilk sualdan götürülür. */
+export interface StoredConversation {
+  id: string;
+  title: string;
+  updatedAt: number;
+  messages: StoredMessage[];
+}
+
+/** upgrade-v8.sql-dən əvvəlki (söhbət id-si olmayan) mesajlar bu söhbətdə toplanır */
+export const LEGACY_CHAT = 'legacy';
+
+export function chatTitle(text: string): string {
+  const t = text.replace(/\s+/g, ' ').trim();
+  return t.length > 60 ? `${t.slice(0, 57)}…` : t || 'Söhbət';
+}
+
+const missingConversationColumn = (message: string) => /conversation_id/i.test(message);
+
+export async function fetchChats(userId: string): Promise<StoredConversation[]> {
   if (!supabase) return [];
-  const { data, error } = await supabase
-    .from('chat_messages')
-    .select('role, body, item_ids, engine')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false })
-    .limit(60);
-  if (error) return [];
-  return ((data ?? []) as Row[])
-    .reverse()
-    .map((r) => ({
+  const query = (cols: string) =>
+    supabase!.from('chat_messages').select(cols).eq('user_id', userId).order('created_at', { ascending: false }).limit(1500);
+  let res = await query('role, body, item_ids, engine, created_at, conversation_id');
+  // upgrade-v8.sql işə salınmayıb: hamısı bir söhbət kimi
+  if (res.error && missingConversationColumn(res.error.message)) res = await query('role, body, item_ids, engine, created_at');
+  if (res.error) return [];
+  const groups = new Map<string, StoredConversation>();
+  for (const r of ((res.data ?? []) as unknown as Row[]).reverse()) {
+    const id = str(r.conversation_id) || LEGACY_CHAT;
+    const msg: StoredMessage = {
       role: r.role === 'assistant' ? 'assistant' : 'user',
       text: str(r.body),
       itemIds: strList(r.item_ids),
       engine: r.engine === 'ai' || r.engine === 'rules' ? r.engine : undefined,
-    }));
+    };
+    const at = new Date(str(r.created_at)).getTime() || 0;
+    const g = groups.get(id);
+    if (g) {
+      g.messages.push(msg);
+      g.updatedAt = Math.max(g.updatedAt, at);
+    } else groups.set(id, { id, title: msg.role === 'user' ? chatTitle(msg.text) : 'Söhbət', updatedAt: at, messages: [msg] });
+  }
+  for (const g of groups.values()) {
+    const first = g.messages.find((m) => m.role === 'user');
+    if (first) g.title = chatTitle(first.text);
+  }
+  return [...groups.values()].sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
-export async function appendChat(userId: string, msg: StoredMessage): Promise<void> {
+export async function appendChat(userId: string, conversationId: string, msg: StoredMessage): Promise<void> {
   if (!supabase) return;
-  await supabase.from('chat_messages').insert({ user_id: userId, role: msg.role, body: msg.text, item_ids: msg.itemIds, engine: msg.engine ?? null });
+  const row = { user_id: userId, role: msg.role, body: msg.text, item_ids: msg.itemIds, engine: msg.engine ?? null };
+  const { error } = await supabase.from('chat_messages').insert({ ...row, conversation_id: conversationId === LEGACY_CHAT ? null : conversationId });
+  if (error && missingConversationColumn(error.message)) await supabase.from('chat_messages').insert(row);
+}
+
+/** Bir söhbəti silir. */
+export async function deleteChatConversation(userId: string, conversationId: string): Promise<void> {
+  if (!supabase) return;
+  const base = supabase.from('chat_messages').delete().eq('user_id', userId);
+  const { error } = conversationId === LEGACY_CHAT ? await base.is('conversation_id', null) : await base.eq('conversation_id', conversationId);
+  // Sütun yoxdursa, bütün mesajlar onsuz da bir söhbətdir
+  if (error && missingConversationColumn(error.message)) await clearChat(userId);
 }
 
 export async function clearChat(userId: string): Promise<void> {
