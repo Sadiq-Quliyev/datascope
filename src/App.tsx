@@ -30,7 +30,7 @@ import { fmtPrice } from './lib/format';
 import { OpenItemContext } from './lib/itemContext';
 import { SettingsContext, applyTheme, loadSettings, saveSettings } from './lib/settings';
 import type { Settings } from './lib/settings';
-import { EMPTY_FILTERS, parseQuery, rebuildIndex, removeChip, runSearch } from './lib/searchEngine';
+import { EMPTY_FILTERS, correctTypos, parseQuery, rebuildIndex, removeChip, runSearch } from './lib/searchEngine';
 import { configError, supabase } from './lib/supabase';
 import type { CategoryId, ChatMessage, Filters, Item, PriceAlert, PricePoint, QueryLang, Review, SessionUser, ViewId } from './types';
 import { ShieldCheck } from 'lucide-react';
@@ -124,6 +124,8 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [lang, setLang] = useState<QueryLang>('az');
   const [understood, setUnderstood] = useState(true);
+  /** Axtarışda düzəldilmiş sözlər: [yazılan, düzəldilmiş] */
+  const [searchFixes, setSearchFixes] = useState<[string, string][]>([]);
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
 
   const [compareIds, setCompareIds] = useState<string[]>([]);
@@ -326,7 +328,10 @@ export default function App() {
     });
   };
 
-  const search = (text: string) => {
+  const search = (raw: string) => {
+    // Səhv yazılmış sözlər düzəldilir: "mersedes" → "Mercedes"
+    const { text, fixes } = correctTypos(raw);
+    setSearchFixes(fixes);
     const parsed = parseQuery(text, null);
     setQuery(text);
     setLang(parsed.lang);
@@ -338,6 +343,7 @@ export default function App() {
 
   const openCategory = (id: CategoryId) => {
     setQuery('');
+    setSearchFixes([]);
     setUnderstood(true);
     setFilters({ category: id, terms: [], ...(settings.cheapFirst ? { cheapFirst: true } : {}) });
     navigate('search');
@@ -532,6 +538,15 @@ export default function App() {
                 query={query}
                 lang={lang}
                 understood={understood}
+                fixes={searchFixes}
+                onSearchOriginal={(text) => {
+                  const parsed = parseQuery(text, null);
+                  setSearchFixes([]);
+                  setQuery(text);
+                  setLang(parsed.lang);
+                  setUnderstood(parsed.understood);
+                  setFilters(parsed.filters);
+                }}
                 filters={filters}
                 results={results}
                 compareItems={compareItems}

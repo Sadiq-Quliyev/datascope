@@ -106,7 +106,7 @@ const MAX_WORDS = makeMatcher(['ucuz', 'qədər', 'aşağı', 'kimi', 'under', '
 
 /** Rus/ingilis variantlarının bazadakı açar sözə çevrilməsi. */
 const TERM_ALIASES: [string, string][] = [
-  ['тойот', 'toyota'], ['хендай', 'hyundai'], ['хундай', 'hyundai'], ['киа', 'kia'], ['мерседес', 'mercedes'],
+  ['тойот', 'toyota'], ['хендай', 'hyundai'], ['хундай', 'hyundai'], ['киа', 'kia'], ['мерседес', 'mercedes'], ['мерс', 'mercedes'], ['=benz', 'mercedes'], ['=mers', 'mercedes'], ['бенц', 'mercedes'],
   ['шевроле', 'chevrolet'], ['форд', 'ford'], ['лада', 'lada'], ['нива', 'lada'], ['гибрид', 'hibrid'],
   ['hybrid', 'hibrid'], ['седан', 'sedan'], ['кроссовер', 'krossover'], ['crossover', 'krossover'], ['внедорож', 'suv'],
   ['jeep', 'suv'], ['cip', 'suv'], ['student', 'tələbə'], ['студент', 'tələbə'], ['gaming', 'oyun'], ['игров', 'oyun'],
@@ -508,7 +508,8 @@ const QUERY_MATCHERS = [
   ...CITY_MATCHERS.map((c) => c.match),
   RENT, SALE, LOW_FUEL, POSITIVE, CHEAP, MIN_WORDS, MAX_WORDS,
 ];
-const ALIAS_STEMS = TERM_ALIASES.map(([a]) => normalize(a.replace(/^=/, ''))).filter((a) => !a.includes(' '));
+// "=" ilə başlayan ləqəb yalnız tam söz kimi sayılır ("=mers" → "mersedes" deyil)
+const ALIAS_STEMS = TERM_ALIASES.map(([a]) => ({ exact: a.startsWith('='), value: normalize(a.replace(/^=/, '')) })).filter((a) => !a.value.includes(' '));
 
 const SUFFIXES = ['larindan', 'lerinden', 'larin', 'lerin', 'lari', 'leri', 'lar', 'ler', 'dan', 'den', 'nan', 'nen', 'nin', 'nun', 'da', 'de', 'in', 'un', 'ya', 'ye', 'ni', 'nu', 'u', 'i', 'a', 'e'];
 
@@ -528,7 +529,7 @@ export function unknownWords(question: string): string[] {
     // "turu" → "tur", "bakida" → "baki": şəkilçisiz formaları da yoxlayırıq
     const forms = [t, ...SUFFIXES.filter((x) => t.endsWith(x) && t.length - x.length >= 3).map((x) => t.slice(0, -x.length))];
     if (forms.some((f) => QUERY_MATCHERS.some((m) => m(f, [f])))) continue;
-    if (forms.some((f) => ALIAS_STEMS.some((a) => f.startsWith(a) && (a.length >= 4 || f === a)))) continue;
+    if (forms.some((f) => ALIAS_STEMS.some((a) => (a.exact ? f === a.value : f.startsWith(a.value) && (a.value.length >= 4 || f === a.value))))) continue;
     if (forms.some(inCorpus)) continue;
     out.push(raw);
   }

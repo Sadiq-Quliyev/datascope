@@ -11,6 +11,10 @@ interface Props {
   query: string;
   lang: QueryLang;
   understood: boolean;
+  /** Səhv yazılışdan düzəldilmiş sözlər */
+  fixes: [string, string][];
+  /** Düzəlişsiz, yazıldığı kimi axtar */
+  onSearchOriginal: (text: string) => void;
   filters: Filters;
   results: Item[];
   compareItems: Item[];
@@ -47,6 +51,26 @@ export function SearchView(p: Props) {
               </span>
             )}
           </div>
+          {p.fixes.length > 0 && (
+            <p className="mt-2 flex flex-wrap items-center gap-x-2 text-sm text-sky-100">
+              <span>
+                {p.fixes.map(([from, to], i) => (
+                  <span key={from}>
+                    {i > 0 && ', '}
+                    <s className="text-slate-500">{from}</s> əvəzinə <b className="text-sky2">{to}</b>
+                  </span>
+                ))}{' '}
+                axtarıldı.
+              </span>
+              <button
+                type="button"
+                className="text-xs text-slate-400 underline underline-offset-2 hover:text-white"
+                onClick={() => p.onSearchOriginal(p.fixes.reduce((q, [from, to]) => q.replace(to, from), p.query))}
+              >
+                Yazdığım kimi axtar
+              </button>
+            </p>
+          )}
           {p.query && !p.understood && (
             <p className="mt-2 text-sm text-rate">
               Sorğudan süzgəc çıxarmaq mümkün olmadı, ona görə bütün elanlar göstərilir. Kateqoriya, büdcə və ya şəhər əlavə edin.
