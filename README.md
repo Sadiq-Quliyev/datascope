@@ -212,6 +212,19 @@ Supabase → **SQL Editor**: `upgrade-v4.sql`-dən sonra `supabase/upgrade-v5.sq
 
 Bloklanan istifadəçi hesabına daxil ola bilmir, açıq sessiyası bağlanır (ən çox 1 saat ərzində), rəy yaza, seçilmiş və qiymət xəbərdarlığı əlavə edə bilmir. Adminləri və özünüzü bloklamaq olmur. **Blokdan çıxar** hər şeyi geri qaytarır (silinmiş rəylərdən başqa).
 
+### Masaüstü proqram (.exe)
+
+`desktop/` qovluğu saytı Electron ilə Windows proqramına çevirir. Sayt proqramın içindədir. Elanlar, giriş və AI söhbət canlı Supabase bazası ilə işləyir, ona görə internet lazımdır.
+
+```bash
+cd desktop
+npm install
+npm start        # proqramı yoxlamaq üçün açır
+npm run dist     # desktop/release/DataScope-AI-Setup-<versiya>.exe
+```
+
+Build `.env.local` faylındakı Supabase açarlarını götürür. Saytın görünüşü dəyişəndə yeni `.exe` yığın: əvvəlcə `desktop/package.json`-da `version`-u artırın, quraşdırıcı köhnə versiyanın üstünə yazılır. Fayl imzalanmadığı üçün Windows ilk dəfə "Windows PC-ni qorudu" xəbərdarlığı göstərir: **Ətraflı → Hər halda işə sal** basın.
+
 ### Elanların avtomatik yenilənməsi
 
 `.github/workflows/sync-listings.yml` GitHub Actions-da hər 6 saatdan bir `npm run sync` (`scripts/sync-listings.ts`) işə salır. Skript turbo.az, bina.az, tap.az, lalafo.az, iTicket və Wolt-dan elanları yenidən toplayır və bazanı yeniləyir:

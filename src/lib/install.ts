@@ -12,7 +12,8 @@ const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
 
 export function initInstall(): void {
-  if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  // Masaüstü proqramda (Electron, app://) service worker lazım deyil
+  if ('serviceWorker' in navigator && import.meta.env.PROD && location.protocol === 'https:') {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('/sw.js').catch(() => {
         /* service worker olmadan da sayt işləyir */
@@ -32,6 +33,7 @@ export function initInstall(): void {
 
 /** Proqram kimi açılıb (quraşdırılmış pəncərədə) */
 export const isInstalled = (): boolean =>
+  navigator.userAgent.includes('Electron') ||
   matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches ||
   (navigator as Navigator & { standalone?: boolean }).standalone === true;
 

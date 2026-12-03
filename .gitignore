@@ -7,3 +7,9 @@ dist
 
 # Saytlardan toplanmış elanlar (npm run scrape) — repozitoriyaya yüklənmir
 data/real-elanlar.csv
+
+# Masaüstü proqram (desktop/)
+desktop/node_modules
+desktop/release
+desktop/app
+desktop/icon.png

@@ -1,0 +1,50 @@
+{
+  "name": "datascope-desktop",
+  "productName": "DataScope AI",
+  "version": "1.0.0",
+  "description": "DataScope AI masaüstü proqramı",
+  "author": "DataScope",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "prepare-app": "npm --prefix .. run build && node prepare-app.cjs",
+    "start": "npm run prepare-app && electron .",
+    "dist": "npm run prepare-app && electron-builder --win"
+  },
+  "build": {
+    "appId": "az.datascope.desktop",
+    "productName": "DataScope AI",
+    "files": [
+      "main.cjs",
+      "app/**/*",
+      "icon.png"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "DataScope AI",
+      "artifactName": "DataScope-AI-Setup-${version}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0"
+  }
+}
