@@ -45,6 +45,8 @@ datascope-ai/
 ├─ supabase/upgrade-v6.sql        # adminlər üçün iki addımlı doğrulama (2FA)
 ├─ supabase/upgrade-v7.sql        # elan şəkilləri
 ├─ supabase/upgrade-v8.sql        # AI söhbət tarixçəsi (ayrı söhbətlər)
+├─ scripts/sync-listings.ts       # elanları mənbə saytlarla avtomatik sinxronlaşdırır
+├─ .github/workflows/             # sinxronizasiyanı hər 6 saatdan bir işə salır
 ├─ supabase/functions/ai-chat/    # Gemini-yə müraciət edən Edge Function
 ├─ scripts/import-listings.mjs    # rəsmi API-dən elan yükləmə
 └─ src/
@@ -209,6 +211,24 @@ Supabase → **SQL Editor**: `upgrade-v3.sql`-dən sonra `supabase/upgrade-v4.sq
 Supabase → **SQL Editor**: `upgrade-v4.sql`-dən sonra `supabase/upgrade-v5.sql` faylını işə salın. Sonra **Admin paneli → İstifadəçilər** bölməsində istifadəçinin yanındakı **Blokla** düyməsini basın, istəsəniz səbəb yazın və rəylərini də silin.
 
 Bloklanan istifadəçi hesabına daxil ola bilmir, açıq sessiyası bağlanır (ən çox 1 saat ərzində), rəy yaza, seçilmiş və qiymət xəbərdarlığı əlavə edə bilmir. Adminləri və özünüzü bloklamaq olmur. **Blokdan çıxar** hər şeyi geri qaytarır (silinmiş rəylərdən başqa).
+
+### Elanların avtomatik yenilənməsi
+
+`.github/workflows/sync-listings.yml` GitHub Actions-da hər 6 saatdan bir `npm run sync` (`scripts/sync-listings.ts`) işə salır. Skript turbo.az, bina.az, tap.az, lalafo.az, iTicket və Wolt-dan elanları yenidən toplayır və bazanı yeniləyir:
+
+- yeni elanlar əlavə olunur;
+- qiymət, şəkil və məlumat dəyişikliyi yenilənir;
+- mənbədə artıq olmayan elanlar silinir, onlarla birlikdə rəyləri və seçilmişlərdəki qeydləri də silinir;
+- bugünkü qiymətlər qiymət tarixçəsinə yazılır.
+
+Sayt cavab verməsə, onun elanlarına toxunulmur. Ümumilikdə 100-dən az elan toplanarsa, baza ümumiyyətlə dəyişdirilmir.
+
+Qurmaq üçün GitHub-da **Settings → Secrets and variables → Actions → New repository secret** bölməsində iki sirr əlavə edin:
+
+- `SUPABASE_URL`: Supabase → Project Settings → API → Project URL;
+- `SUPABASE_SERVICE_ROLE_KEY`: eyni səhifədəki **service_role** açarı. Bu açar gizlidir, onu heç yerə yazmayın, yalnız buraya.
+
+Sonra **Actions → Elanları sinxronlaşdır → Run workflow** ilə dərhal yoxlaya bilərsiniz. Tezliyi faylındakı `cron` sətrində dəyişmək olar. Admin panelində toplanmış elana etdiyiniz əl dəyişiklikləri növbəti sinxronizasiyada mənbədəki məlumatla əvəz olunur.
 
 ### Elan şəkilləri
 

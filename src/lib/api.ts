@@ -1,4 +1,5 @@
 import { DATA_CATEGORIES } from '../data/mockData';
+import { itemToRow } from './listingRow';
 import type { DataCategoryId, Item, PriceAlert, PricePoint, Review, Sentiment, Spec } from '../types';
 import { supabase } from './supabase';
 
@@ -110,35 +111,7 @@ export async function fetchAdminStatus(): Promise<{ member: boolean; verified: b
   return { member, verified: data?.currentLevel === 'aal2' };
 }
 
-/** Item-i "listings" cədvəlinin sətrinə çevirir (admin paneli üçün). */
-export function itemToRow(item: Item): Row {
-  return {
-    id: item.id,
-    category: item.category,
-    title: item.title,
-    subtitle: item.subtitle,
-    brand: item.brand,
-    price: item.price,
-    price_unit: item.priceUnit ?? null,
-    city: item.city,
-    rating: item.rating,
-    reviews: item.reviews,
-    reliability: item.reliability,
-    metric: item.metric,
-    specs: item.specs,
-    tags: item.tags,
-    sentiment: item.sentiment,
-    pros: item.pros,
-    cons: item.cons,
-    hue: item.hue,
-    deal: item.deal ?? null,
-    rooms: item.rooms ?? null,
-    source_url: item.sourceUrl ?? null,
-    // Şəkil sütunu upgrade-v7.sql ilə gəlir: şəkil verilməyibsə, köhnə bazada da saxlamaq işləsin
-    ...(item.image !== undefined ? { image_url: item.image || null } : {}),
-    updated_at: new Date().toISOString(),
-  };
-}
+export { itemToRow };
 
 /** Supabase xətasını istifadəçiyə aydın mətnə çevirir. */
 function friendly(message: string): string {

@@ -5,8 +5,9 @@
  * İstifadə:   npm run scrape              → data/real-elanlar.csv
  *             npm run scrape -- fayl.csv  → başqa fayl adı
  *
- * Yalnız elanın özü haqqında məlumat götürülür: başlıq, qiymət, şəhər, əsas göstəricilər və
- * orijinal elanın linki. Satıcının adı, telefonu, təsviri və şəkilləri GÖTÜRÜLMÜR.
+ * Yalnız elanın özü haqqında məlumat götürülür: başlıq, qiymət, şəhər, əsas göstəricilər,
+ * orijinal elanın linki və əsas şəklinin linki. Satıcının adı, telefonu və təsviri GÖTÜRÜLMÜR.
+ * scripts/sync-listings.ts bu fayldakı scrapeAll()-dan istifadə edib bazanı avtomatik yeniləyir.
  * Saytları yükləməmək üçün sorğular arasında fasilə var. Elanlar tez köhnəlir:
  * faylı yükləməzdən əvvəl yenidən işə salın.
  *
@@ -14,8 +15,8 @@
  */
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-const OUT = process.argv[2] ?? 'data/real-elanlar.csv';
 const DELAY_MS = 1500;
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36';
 
@@ -371,20 +372,42 @@ const cell = (v) => {
   return /[";]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-const rows = [];
-const seen = new Set();
-for (const [label, run] of JOBS) {
-  try {
-    // Eyni elan bir səhifədə iki dəfə ola bilər (VIP bölməsində və siyahıda)
-    const found = (await run()).filter((r) => !seen.has(r.id) && seen.add(r.id));
-    rows.push(...found);
-    console.log(`✓ ${label}: ${found.length}`);
-  } catch (err) {
-    console.log(`✗ ${label}: ${err.message}`);
+/** "turbo.az avtomobillər" → "turbo": elan id-lərinin əvvəli ilə eynidir (turbo-123) */
+const sourceOf = (label) => label.split(/[.\s]/)[0];
+
+/**
+ * Bütün mənbələrdən elanları toplayır.
+ * failed: alınmayan və ya heç nə qaytarmayan mənbələr (sinxronizasiya onların köhnə elanlarını silmir).
+ */
+export async function scrapeAll(log = console.log) {
+  const rows = [];
+  const seen = new Set();
+  const failed = new Set();
+  for (const [label, run] of JOBS) {
+    try {
+      // Eyni elan bir səhifədə iki dəfə ola bilər (VIP bölməsində və siyahıda)
+      const found = (await run()).filter((r) => !seen.has(r.id) && seen.add(r.id));
+      rows.push(...found);
+      if (found.length === 0) failed.add(sourceOf(label));
+      log(`${found.length ? '✓' : '!'} ${label}: ${found.length}`);
+    } catch (err) {
+      failed.add(sourceOf(label));
+      log(`✗ ${label}: ${err.message}`);
+    }
   }
+  return { rows, failed, sources: [...new Set(JOBS.map(([label]) => sourceOf(label)))] };
 }
 
-await mkdir(dirname(OUT), { recursive: true });
-const csv = '﻿' + [COLUMNS.join(';'), ...rows.map((r) => COLUMNS.map((c) => cell(r[c])).join(';'))].join('\r\n') + '\r\n';
-await writeFile(OUT, csv, 'utf8');
-console.log(`\n${rows.length} elan → ${OUT}`);
+/** Admin panelinin "Cədvəldən yüklə" pəncərəsinin qəbul etdiyi CSV (Excel üçün BOM ilə) */
+export function toCsv(rows) {
+  return '\uFEFF' + [COLUMNS.join(';'), ...rows.map((r) => COLUMNS.map((c) => cell(r[c])).join(';'))].join('\r\n') + '\r\n';
+}
+
+// Birbaşa işə salınanda (npm run scrape) CSV faylı yaradılır
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const out = process.argv[2] ?? 'data/real-elanlar.csv';
+  const { rows } = await scrapeAll();
+  await mkdir(dirname(out), { recursive: true });
+  await writeFile(out, toCsv(rows), 'utf8');
+  console.log(`\n${rows.length} elan → ${out}`);
+}

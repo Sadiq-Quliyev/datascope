@@ -1,0 +1,33 @@
+# Elanları mənbə saytlarla avtomatik sinxronlaşdırır (scripts/sync-listings.ts).
+# Lazım olan sirlər: GitHub → Settings → Secrets and variables → Actions → New repository secret
+#   SUPABASE_URL               məs. https://abcd1234.supabase.co
+#   SUPABASE_SERVICE_ROLE_KEY  Supabase → Project Settings → API → service_role (gizli açar)
+name: Elanları sinxronlaşdır
+
+on:
+  schedule:
+    # Hər 6 saatdan bir (UTC 00, 06, 12, 18 = Bakı vaxtı ilə 04, 10, 16, 22)
+    - cron: '0 */6 * * *'
+  # Actions bölməsindən "Run workflow" ilə əl ilə də işə salmaq olar
+  workflow_dispatch:
+
+concurrency:
+  group: sync-listings
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Elanları topla və bazanı yenilə
+        run: npm run sync
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
