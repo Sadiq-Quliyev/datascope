@@ -146,7 +146,8 @@ export function ChatView({
     const prevLang = prevQuestion ? chatLang(prevQuestion.text) : undefined;
     const rules = answerQuestion(text, { lastItems: lastItemsRef.current, category, deep: wasDeep, prevLang });
     const candidates = rules.pool ?? rules.items;
-    const aiRequest = backendConfigured ? askAI(text, candidates, messagesRef.current, wasDeep) : Promise.resolve(null);
+    // Səhv yazılış düzəldilibsə, AI-yə də düzəldilmiş sual gedir
+    const aiRequest = backendConfigured ? askAI(rules.query ?? text, candidates, messagesRef.current, wasDeep) : Promise.resolve(null);
 
     timers.current.push(
       window.setTimeout(async () => {
@@ -154,7 +155,9 @@ export function ChatView({
         if (!alive.current) return;
         if (ai) {
           const picked = ai.ids.map((id) => candidates.find((c) => c.id === id)).filter((c): c is Item => Boolean(c));
-          onAppend({ role: 'assistant', text: ai.text, items: picked, sources: rules.sources, deep: wasDeep, engine: 'ai' });
+          onAppend({ role: 'assistant', text: rules.note ? `${rules.note}
+
+${ai.text}` : ai.text, items: picked, sources: rules.sources, deep: wasDeep, engine: 'ai' });
         } else {
           onAppend({ role: 'assistant', text: rules.text, items: rules.items, sources: rules.sources, deep: wasDeep, engine: 'rules' });
         }

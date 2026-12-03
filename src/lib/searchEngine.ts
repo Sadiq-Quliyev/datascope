@@ -39,10 +39,14 @@ function tokenize(norm: string): string[] {
  * Kök siyahısı ilə uyğunluq. Boşluqlu ifadələr mətndə axtarılır,
  * "=" ilə başlayanlar tam söz kimi, qalanları sözün əvvəli kimi yoxlanır.
  */
+/** Axtarış lüğətindəki sözlər (səhv yazılışı düzəltmək üçün): normallaşdırılmış → ekranda göstərilən forma */
+const STEM_WORDS = new Map<string, string>();
+
 function makeMatcher(stems: string[]) {
   const prepared = stems.map((raw) => {
     const exact = raw.startsWith('=');
     const value = normalize(exact ? raw.slice(1) : raw);
+    if (!exact && !value.includes(' ') && value.length >= 4 && /^\p{L}+$/u.test(value) && !STEM_WORDS.has(value)) STEM_WORDS.set(value, exact ? raw.slice(1) : raw);
     return { exact, value, phrase: value.includes(' ') };
   });
   return (norm: string, tokens: string[]): boolean =>
@@ -122,6 +126,8 @@ const HAYSTACKS = new Map<string, string>();
 
 /** Bazadakı elanlarda keçən bütün sözlər: sorğudakı söz heç birində yoxdursa, belə elan yoxdur. */
 let CORPUS: string[] = [];
+/** Bazadakı söz → ekrandakı forma və neçə dəfə keçdiyi */
+const CORPUS_WORDS = new Map<string, { display: string; n: number }>();
 
 const TITLE_STOP = new Set(['hybrid', 'standard', 'classic', 'player', 'modern', 'gaming', 'plus', 'vibe', 'legend', 'slim']);
 
@@ -150,9 +156,17 @@ export function rebuildIndex(): void {
   TERM_LABELS.clear();
   RANGES.clear();
   const corpus = new Set<string>();
+  CORPUS_WORDS.clear();
   for (const item of ITEMS) {
     const text = [item.title, item.subtitle, item.brand, item.city, ...item.tags, ...item.specs.map((x) => `${x.label} ${x.value}`)].join(' ');
-    for (const w of tokenize(normalize(text))) if (w.length >= 3 && !/^\d+$/.test(w)) corpus.add(w);
+    for (const raw of text.split(/[^\p{L}\p{N}]+/u)) {
+      const w = normalize(raw);
+      if (w.length < 3 || /\d/.test(w)) continue;
+      corpus.add(w);
+      const seen = CORPUS_WORDS.get(w);
+      if (seen) seen.n++;
+      else CORPUS_WORDS.set(w, { display: raw, n: 1 });
+    }
     for (const c of CATEGORIES) if (c.id === item.category) for (const w of tokenize(normalize(c.name))) corpus.add(w);
     HAYSTACKS.set(item.id, itemHaystack(item));
     for (const word of [item.brand, ...item.tags]) {
@@ -437,6 +451,9 @@ export interface ChatAnswer {
   pool?: Item[];
   /** Cavabın dili */
   lang?: QueryLang;
+  /** Səhv yazılış düzəldilibsə, düzəldilmiş sual və bu barədə qeyd */
+  query?: string;
+  note?: string;
   sources?: ChatSource[];
 }
 
@@ -520,6 +537,86 @@ export function unknownWords(question: string): string[] {
 
 
 /* ------------------------------------------------------------------ */
+/* Səhv yazılmış sözlərin düzəldilməsi: "avtomobl" → "avtomobil"       */
+/* ------------------------------------------------------------------ */
+
+/** Damerau–Levenshtein məsafəsi (yerdəyişmə də 1 səhv sayılır); max-dan böyükdürsə max+1 */
+function editDistance(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  const prev2: number[] = new Array(b.length + 1).fill(0);
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let rowMin = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, prev2[j - 2] + 1);
+      cur.push(v);
+      rowMin = Math.min(rowMin, v);
+    }
+    if (rowMin > max) return max + 1;
+    for (let j = 0; j <= b.length; j++) prev2[j] = prev[j];
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/** Neçə səhvə icazə var: qısa sözlərdə 1, uzunlarda 2 */
+const allowed = (len: number) => (len >= 9 ? 2 : 1);
+
+/** Söz üçün ən yaxın düzgün forma (yoxdursa null). İlk hərf eyni olmalıdır: belə səhvlər nadirdir, "iphone" → "phone" kimi yanlış düzəlişlərin qarşısını alır. */
+function suggest(word: string): string | null {
+  const t = normalize(word);
+  if (t.length < 4) return null;
+  let best: { text: string; d: number; n: number } | null = null;
+  const offer = (text: string, d: number, n: number) => {
+    if (!best || d < best.d || (d === best.d && n > best.n)) best = { text, d, n };
+  };
+  // Bazadakı tam sözlər: "prius", "noutbuk", "mənzil"
+  for (const [w, info] of CORPUS_WORDS) {
+    if (w[0] !== t[0] || w.length < 4) continue;
+    const d = editDistance(t, w, allowed(Math.min(t.length, w.length)));
+    if (d > 0 && d <= allowed(Math.min(t.length, w.length))) offer(info.display, d, info.n);
+  }
+  // Axtarış kökləri (sonra şəkilçi gələ bilər): "avtomobl|lər" → "avtomobil|lər".
+  // Kökdən sonra qalan hissə məlum şəkilçi olmalıdır, yoxsa "Ferrari" → "fərq|rari" kimi səhvlər çıxır
+  for (const [stem, display] of STEM_WORDS) {
+    if (stem[0] !== t[0] || stem.length < 5) continue;
+    const max = allowed(stem.length);
+    for (let k = stem.length - max; k <= Math.min(t.length, stem.length + max); k++) {
+      if (k < 4) continue;
+      const rest = t.slice(k);
+      if (rest && !SUFFIXES.includes(rest)) continue;
+      const d = editDistance(t.slice(0, k), stem, max);
+      if (d > 0 && d <= max) offer(display + word.slice(k), d, 1000);
+    }
+  }
+  // Salamlaşma sözləri: "salm" → "salam"
+  for (const w of SMALL_TALK_WORDS) {
+    if (w[0] !== t[0] || w.length < 4) continue;
+    const d = editDistance(t, w, 1);
+    if (d === 1) offer(w, d, 500);
+  }
+  const found = best as { text: string; d: number; n: number } | null;
+  return found && normalize(found.text) !== t ? found.text : null;
+}
+
+/** Sorğudakı tanınmayan sözləri düzəldir. fixes: [yazılan, düzəldilmiş] */
+export function correctTypos(question: string): { text: string; fixes: [string, string][] } {
+  const fixes: [string, string][] = [];
+  let text = question;
+  for (const word of unknownWords(question)) {
+    const fix = suggest(word);
+    // Düzəliş özü də tanınmırsa (heç bir elanda yoxdursa), ondan istifadə etmirik
+    if (!fix || (unknownWords(fix).length > 0 && !SMALL_TALK_WORDS.has(normalize(fix)))) continue;
+    fixes.push([word, fix]);
+    text = text.replace(new RegExp(`(^|[^\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[^\\p{L}\\p{N}])`, 'u'), `$1${fix}`);
+  }
+  return { text, fixes };
+}
+
+/* ------------------------------------------------------------------ */
 /* Qısa söhbət: salam, sağ ol, necəsən...                              */
 /* ------------------------------------------------------------------ */
 
@@ -548,12 +645,20 @@ export function smallTalk(question: string): (typeof SMALL_TALK)[number]['kind']
   return order.reduce((best, k) => (score(k) > score(best) ? k : best), 'hello' as (typeof order)[number]);
 }
 
-export function answerQuestion(
-  question: string,
-  ctx: { lastItems: Item[]; category: CategoryId | null; deep: boolean; prevLang?: QueryLang },
-): ChatAnswer {
+type ChatContext = { lastItems: Item[]; category: CategoryId | null; deep: boolean; prevLang?: QueryLang };
+
+export function answerQuestion(question: string, ctx: ChatContext): ChatAnswer {
   // Cavab sualın dilində verilir (az/en/ru); dil bilinmirsə əvvəlki sualın dili
   const lang = chatLang(question, ctx.prevLang);
+  // Səhv yazılmış sözlər düzəldilir və cavabın əvvəlində bildirilir
+  const { text: fixed, fixes } = smallTalk(question) ? { text: question, fixes: [] } : correctTypos(question);
+  const answer = answerCore(fixed, ctx, lang);
+  if (!fixes.length) return answer;
+  const note = smallTalk(fixed) ? '' : CHAT_TEXTS[lang].corrected(fixes);
+  return { ...answer, text: note ? `${note}\n\n${answer.text}` : answer.text, query: fixed, note };
+}
+
+function answerCore(question: string, ctx: ChatContext, lang: QueryLang): ChatAnswer {
   const t = CHAT_TEXTS[lang];
 
   // Salam, sağ ol və s.: elan axtarmırıq, əvvəlki nəticələri də təkrar göstərmirik

@@ -36,6 +36,8 @@ const METRIC_LABELS: Record<QueryLang, Partial<Record<CategoryId, string>>> = {
 };
 
 export interface ChatTexts {
+  /** Səhv yazılmış sözlərin düzəldilməsi barədə qeyd */
+  corrected: (fixes: [string, string][]) => string;
   /** Qiymət vahidi: "/ay" → "/mo", "/nəfər" → "/person" */
   unit: (u?: string) => string;
   categoryName: (id: CategoryId) => string;
@@ -85,6 +87,7 @@ const RU_CAPS =
 
 export const CHAT_TEXTS: Record<QueryLang, ChatTexts> = {
   az: {
+    corrected: (f) => `${f.map(([a, b]) => `“${a}” sözünü “${b}”`).join(', ')} kimi başa düşdüm.`,
     unit: (u) => (u === '/ay' ? '/ay' : u === '/nəfər' ? '/nəfər' : (u ?? '')),
     categoryName: (id) => CATEGORY_NAMES.az[id],
     metricLabel: (id) => METRIC_LABELS.az[id] ?? 'Göstərici',
@@ -127,6 +130,7 @@ export const CHAT_TEXTS: Record<QueryLang, ChatTexts> = {
     deep: (n, r, med, min, max) => `Dərin araşdırma: ${n} elan və ${r} rəy təhlil olundu. Median qiymət ${med}, aralıq ${min} – ${max}.`,
   },
   en: {
+    corrected: (f) => `I read ${f.map(([a, b]) => `“${a}” as “${b}”`).join(', ')}.`,
     unit: (u) => (u === '/ay' ? '/mo' : u === '/nəfər' ? '/person' : (u ?? '')),
     categoryName: (id) => CATEGORY_NAMES.en[id],
     metricLabel: (id) => METRIC_LABELS.en[id] ?? 'Metric',
@@ -169,6 +173,7 @@ export const CHAT_TEXTS: Record<QueryLang, ChatTexts> = {
     deep: (n, r, med, min, max) => `Deep research: analysed ${n} listings and ${r} reviews. Median price ${med}, range ${min} – ${max}.`,
   },
   ru: {
+    corrected: (f) => `Я понял ${f.map(([a, b]) => `«${a}» как «${b}»`).join(', ')}.`,
     unit: (u) => (u === '/ay' ? '/мес' : u === '/nəfər' ? '/чел.' : (u ?? '')),
     categoryName: (id) => CATEGORY_NAMES.ru[id],
     metricLabel: (id) => METRIC_LABELS.ru[id] ?? 'Показатель',
