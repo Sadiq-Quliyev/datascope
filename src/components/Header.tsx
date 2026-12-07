@@ -133,7 +133,7 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
           <div className="hidden sm:contents">
             <Select icon={<Globe size={15} />} value={country} options={COUNTRIES.map((c) => c.name)} onChange={onCountry} label={t('Ölkə')} />
           </div>
-          <Select icon={<MapPin size={15} />} value={city} options={cities} onChange={onCity} label={t('Şəhər')} />
+          <Select icon={<MapPin size={15} />} value={city} options={['', ...cities]} display={(v) => (v ? t(v) : t('Hamısı'))} onChange={onCity} label={t('Şəhər')} />
           <Select
             icon={<Languages size={15} />}
             value={lang}

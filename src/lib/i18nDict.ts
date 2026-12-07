@@ -48,6 +48,7 @@ export const DICT: Record<string, [string, string]> = {
   'Xankəndi': ['Khankendi', 'Ханкенди'],
   'İstanbul': ['Istanbul', 'Стамбул'],
   'Şəhər süzgəci': ['City filter', 'Фильтр по городу'],
+  'Bütün şəhərlər': ['All cities', 'Все города'],
 
   /* --- Kateqoriyalar --- */
   'Avtomobillər': ['Cars', 'Автомобили'],

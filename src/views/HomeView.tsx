@@ -56,7 +56,7 @@ export function HomeView({ city, recent, onSearch, onCategory, onNavigate, onQui
               </div>
               <div className="flex items-center gap-2">
                 <span className="chip !border-sky2/30 !text-sky2">
-                  <MapPin size={13} /> {t(city)}
+                  <MapPin size={13} /> {city ? t(city) : t('Bütün şəhərlər')}
                 </span>
                 <button type="submit" className="btn-primary flex-1 sm:flex-none">
                   {t('Axtar')}
