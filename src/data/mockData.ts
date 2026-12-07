@@ -6,7 +6,7 @@ import {
   Gamepad2,
   Guitar,
   Laptop,
-  Plane,
+  Landmark,
   Shirt,
   UtensilsCrossed,
 } from 'lucide-react';
@@ -109,9 +109,9 @@ export const CATEGORIES: CategoryMeta[] = [
   },
   {
     id: 'travel',
-    name: 'Səyahət',
-    description: 'Turlar və aviabiletlər',
-    icon: Plane,
+    name: 'Muzeylər və tarixi yerlər',
+    description: 'Muzeylərə, saraylara və tarixi qoruqlara giriş biletləri',
+    icon: Landmark,
     hasData: true,
     metricLabel: 'Müddət',
     metricUnit: 'gün',

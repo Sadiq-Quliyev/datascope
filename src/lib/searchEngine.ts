@@ -73,7 +73,7 @@ const CATEGORY_KEYWORDS: Record<CategoryId, string[]> = {
   clothing: ['geyim', 'paltar', 'clothes', 'clothing', 'одежд'],
   jobs: ['iş elan', 'vakansiya', '=job', '=jobs', 'vacancy', 'ваканси', 'работ'],
   restaurants: ['restoran', 'restaurant', 'ресторан', 'kafe'],
-  travel: ['səyahət', '=tur', 'travel', 'aviabilet', 'otel', 'hotel', 'путешеств', 'отел'],
+  travel: ['səyahət', '=tur', 'travel', 'aviabilet', 'otel', 'hotel', 'путешеств', 'отел', 'muzey', 'museum', 'музе', 'qoruq', 'заповедн'],
 };
 
 const CATEGORY_MATCHERS = (Object.keys(CATEGORY_KEYWORDS) as CategoryId[]).map((id) => ({

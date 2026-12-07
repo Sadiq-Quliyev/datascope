@@ -119,6 +119,8 @@ const CATEGORY_WORDS: [string, DataCategoryId][] = [
   ['tur', 'travel'],
   ['travel', 'travel'],
   ['aviabilet', 'travel'],
+  ['muzey', 'travel'],
+  ['qoruq', 'travel'],
   ['cars', 'cars'],
   ['avtomobil', 'cars'],
   ['masin', 'cars'],
@@ -213,7 +215,7 @@ export function rowsFromCsv(text: string): ImportResult {
       return;
     }
     const cat = category(get('kateqoriya'));
-    if (!cat) return fail(`Kateqoriya tanınmadı: “${get('kateqoriya')}”. Yazın: Avtomobil, Əmlak, Elektronika, Gitara, Oyun, Film, Geyim, İş, Restoran və ya Səyahət.`);
+    if (!cat) return fail(`Kateqoriya tanınmadı: “${get('kateqoriya')}”. Yazın: Avtomobil, Əmlak, Elektronika, Gitara, Oyun, Film, Geyim, İş, Restoran və ya Muzey.`);
     const title = get('başlıq');
     if (title.length < 3) return fail('Başlıq boşdur və ya çox qısadır.');
     const price = parseNumber(get('qiymət'));
