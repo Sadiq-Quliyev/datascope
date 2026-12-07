@@ -46,6 +46,7 @@ datascope-ai/
 ├─ supabase/upgrade-v7.sql        # elan şəkilləri
 ├─ supabase/upgrade-v8.sql        # AI söhbət tarixçəsi (ayrı söhbətlər)
 ├─ supabase/upgrade-v10.sql       # admin 2FA-nın ləğvi (v6-nı geri qaytarır)
+├─ supabase/upgrade-v11.sql       # saytın sahibini adminlikdən çıxarmaq olmaz
 ├─ scripts/sync-listings.ts       # elanları mənbə saytlarla avtomatik sinxronlaşdırır
 ├─ .github/workflows/             # sinxronizasiyanı hər 6 saatdan bir işə salır
 ├─ supabase/functions/ai-chat/    # Gemini-yə müraciət edən Edge Function
@@ -261,6 +262,10 @@ AI söhbətdə başlıqdakı saat ikonu keçmiş söhbətlərin siyahısını a�
 ### Admin üçün iki addımlı doğrulama (2FA) — ləğv olunub
 
 Admin paneli yalnız şifrə ilə açılır: admin siyahısında olan istifadəçi daxil olan kimi admin hüquqları işləyir. Əvvəllər `upgrade-v6.sql` əlavə olaraq autentifikator kodu tələb edirdi. Onu işə salmısınızsa, ləğv etmək üçün `supabase/upgrade-v10.sql` faylını SQL Editor-da işə salın.
+
+### Saytın sahibi
+
+`supabase/upgrade-v11.sql` bir admin hesabını "sahib" kimi işarələyir: heç bir admin onu adminlikdən çıxara bilməz (adminləri bloklamaq onsuz da olmur). İşə salmazdan əvvəl SQL Editor-da fayldakı `SAHIBIN-EPOCTU@example.com` yerinə öz e-poçtunuzu yazın; e-poçtu fayla yazıb GitHub-a yükləməyin. Sahib işarəsini yalnız SQL Editor-dan dəyişmək olar.
 
 ## Qeydlər
 
