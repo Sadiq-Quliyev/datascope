@@ -3,6 +3,7 @@ import { ItemCard } from '../components/ItemCard';
 import { ComparisonTable, ScatterWidget, SentimentDonut, TopPick } from '../components/Widgets';
 import { categoryCount, getCategory } from '../data/mockData';
 import { chipsFor, metaForItems } from '../lib/searchEngine';
+import { t } from '../lib/i18n';
 import type { Filters, Item, QueryLang, ViewId } from '../types';
 
 const LANG_LABEL: Record<QueryLang, string> = { az: 'Azərbaycan dili', en: 'İngilis dili', ru: 'Rus dili' };
@@ -43,11 +44,11 @@ export function SearchView(p: Props) {
       <div className="min-w-0 space-y-5">
         <header>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1 className="text-xl font-bold text-white">{p.query ? `“${p.query}”` : cat ? cat.name : 'Bütün elanlar'}</h1>
-            <span className="num text-sm text-slate-400">{p.results.length} nəticə</span>
+            <h1 className="text-xl font-bold text-white">{p.query ? `“${p.query}”` : cat ? t(cat.name) : t('Bütün elanlar')}</h1>
+            <span className="num text-sm text-slate-400">{t('{n} nəticə', { n: p.results.length })}</span>
             {p.query && (
               <span className="chip ml-auto !py-1">
-                <Languages size={13} className="text-sky2" /> Sorğu dili: {LANG_LABEL[p.lang]}
+                <Languages size={13} className="text-sky2" /> {t('Sorğu dili')}: {t(LANG_LABEL[p.lang])}
               </span>
             )}
           </div>
@@ -57,40 +58,40 @@ export function SearchView(p: Props) {
                 {p.fixes.map(([from, to], i) => (
                   <span key={from}>
                     {i > 0 && ', '}
-                    <s className="text-slate-500">{from}</s> əvəzinə <b className="text-sky2">{to}</b>
+                    <s className="text-slate-500">{from}</s> {t('əvəzinə')} <b className="text-sky2">{to}</b>
                   </span>
                 ))}{' '}
-                axtarıldı.
+                {t('axtarıldı.')}
               </span>
               <button
                 type="button"
                 className="text-xs text-slate-400 underline underline-offset-2 hover:text-white"
                 onClick={() => p.onSearchOriginal(p.fixes.reduce((q, [from, to]) => q.replace(to, from), p.query))}
               >
-                Yazdığım kimi axtar
+                {t('Yazdığım kimi axtar')}
               </button>
             </p>
           )}
           {p.query && !p.understood && (
             <p className="mt-2 text-sm text-rate">
-              Sorğudan süzgəc çıxarmaq mümkün olmadı, ona görə bütün elanlar göstərilir. Kateqoriya, büdcə və ya şəhər əlavə edin.
+              {t('Sorğudan süzgəc çıxarmaq mümkün olmadı, ona görə bütün elanlar göstərilir. Kateqoriya, büdcə və ya şəhər əlavə edin.')}
             </p>
           )}
 
           {chips.length > 0 && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span className="text-xs text-slate-500">AI-ın sorğudan çıxardığı süzgəclər:</span>
+              <span className="text-xs text-slate-500">{t('AI-ın sorğudan çıxardığı süzgəclər:')}</span>
               {chips.map((c) => (
                 <span key={c.key} className="chip !border-sky2/30 !bg-sky2/10 !text-sky-100">
                   {c.label}
-                  <button type="button" onClick={() => p.onRemoveChip(c.key)} aria-label={`“${c.label}” süzgəcini sil`} className="-mr-1 rounded-full p-0.5 hover:bg-white/10">
+                  <button type="button" onClick={() => p.onRemoveChip(c.key)} aria-label={t('“{q}” süzgəcini sil', { q: c.label })} className="-mr-1 rounded-full p-0.5 hover:bg-white/10">
                     <X size={12} />
                   </button>
                 </span>
               ))}
               {chips.length > 1 && (
                 <button type="button" onClick={p.onResetFilters} className="text-xs text-slate-400 underline-offset-2 hover:text-white hover:underline">
-                  Hamısını sıfırla
+                  {t('Hamısını sıfırla')}
                 </button>
               )}
             </div>
@@ -102,15 +103,15 @@ export function SearchView(p: Props) {
             <SearchX size={34} className="text-slate-500" />
             {cat && categoryCount(cat.id) === 0 ? (
               <>
-                <h2 className="text-base font-semibold text-white">“{cat.name}” kateqoriyasında hələ elan yoxdur</h2>
-                <p className="max-w-md text-sm text-slate-400">Admin paneldən elan əlavə olunanda burada görünəcək. Bu arada başqa kateqoriyanı sol menyudan seçin.</p>
+                <h2 className="text-base font-semibold text-white">{t('“{q}” kateqoriyasında hələ elan yoxdur', { q: t(cat.name) })}</h2>
+                <p className="max-w-md text-sm text-slate-400">{t('Admin paneldən elan əlavə olunanda burada görünəcək. Bu arada başqa kateqoriyanı sol menyudan seçin.')}</p>
               </>
             ) : (
               <>
-                <h2 className="text-base font-semibold text-white">Bu süzgəclərə uyğun elan tapılmadı</h2>
-                <p className="max-w-md text-sm text-slate-400">Büdcəni artırın və ya yuxarıdakı süzgəclərdən birini silin.</p>
+                <h2 className="text-base font-semibold text-white">{t('Bu süzgəclərə uyğun elan tapılmadı')}</h2>
+                <p className="max-w-md text-sm text-slate-400">{t('Büdcəni artırın və ya yuxarıdakı süzgəclərdən birini silin.')}</p>
                 <button type="button" className="btn-ghost" onClick={p.onResetFilters}>
-                  Süzgəcləri sıfırla
+                  {t('Süzgəcləri sıfırla')}
                 </button>
               </>
             )}
@@ -122,7 +123,7 @@ export function SearchView(p: Props) {
                 <ItemCard
                   key={item.id}
                   item={item}
-                  badge={idx === 0 && top ? 'Ən uyğun' : idx === 1 && top ? 'Tövsiyə olunur' : undefined}
+                  badge={idx === 0 && top ? t('Ən uyğun') : idx === 1 && top ? t('Tövsiyə olunur') : undefined}
                   favorite={p.favorites.includes(item.id)}
                   compared={p.compareIds.includes(item.id)}
                   compareDisabled={p.compareIds.length >= 3}
@@ -133,7 +134,7 @@ export function SearchView(p: Props) {
             </div>
             {rest.length > 0 && (
               <details className="card p-4">
-                <summary className="cursor-pointer text-sm font-medium text-slate-200">Daha {rest.length} nəticə göstər</summary>
+                <summary className="cursor-pointer text-sm font-medium text-slate-200">{t('Daha {n} nəticə göstər', { n: rest.length })}</summary>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
                   {rest.map((item) => (
                     <ItemCard
@@ -154,7 +155,7 @@ export function SearchView(p: Props) {
               <ComparisonTable
                 items={tableItems}
                 meta={tableMeta}
-                title={p.compareItems.length >= 2 ? 'Müqayisə cədvəli: seçdikləriniz' : 'Müqayisə cədvəli: ilk 3 nəticə'}
+                title={p.compareItems.length >= 2 ? t('Müqayisə cədvəli: seçdikləriniz') : t('Müqayisə cədvəli: ilk 3 nəticə')}
               />
               <ScatterWidget items={p.results} meta={meta} highlightId={pick?.id} />
             </div>
@@ -167,7 +168,7 @@ export function SearchView(p: Props) {
           item={pick}
           action={
             <button type="button" className="btn-ghost w-full" onClick={() => p.onNavigate('chat')}>
-              Bu nəticələr haqqında AI-dan soruş
+              {t('Bu nəticələr haqqında AI-dan soruş')}
             </button>
           }
         />

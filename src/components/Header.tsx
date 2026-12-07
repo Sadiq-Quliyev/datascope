@@ -1,13 +1,16 @@
-import { Bell, ChevronDown, Globe, LogIn, LogOut, MapPin, Megaphone, Menu, Mic, Search, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import { Bell, ChevronDown, Globe, Languages, LogIn, LogOut, MapPin, Megaphone, Menu, Mic, Search, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { CATEGORIES, COUNTRIES, ITEMS } from '../data/mockData';
+import { LANGS, t } from '../lib/i18n';
+import type { Lang } from '../lib/i18n';
 import type { CategoryId, Filters } from '../types';
 
 interface Props {
   query: string;
   country: string;
   city: string;
+  lang: Lang;
   filters: Filters;
   userEmail: string | null;
   isAdmin: boolean;
@@ -20,6 +23,7 @@ interface Props {
   onMenu: () => void;
   onCountry: (country: string) => void;
   onCity: (city: string) => void;
+  onLang: (lang: Lang) => void;
   onSearch: (query: string) => void;
   onApplyFilters: (patch: Partial<Filters>) => void;
   onToast: (text: string) => void;
@@ -35,7 +39,7 @@ interface SpeechRec {
   start: () => void;
 }
 
-function Select({ icon, value, options, onChange, label }: { icon: ReactNode; value: string; options: string[]; onChange: (v: string) => void; label: string }) {
+function Select({ icon, value, options, onChange, label, display = t }: { icon: ReactNode; value: string; options: string[]; onChange: (v: string) => void; label: string; display?: (v: string) => string }) {
   return (
     <label className="relative inline-flex items-center gap-1.5 rounded-xl border border-line bg-white/[0.03] py-2 pl-2.5 pr-7 text-sm text-slate-200 hover:border-sky2/40">
       <span className="text-sky2">{icon}</span>
@@ -43,7 +47,7 @@ function Select({ icon, value, options, onChange, label }: { icon: ReactNode; va
       <select value={value} onChange={(e) => onChange(e.target.value)} className="cursor-pointer appearance-none bg-transparent outline-none">
         {options.map((o) => (
           <option key={o} value={o} className="bg-panel text-slate-100">
-            {o}
+            {display(o)}
           </option>
         ))}
       </select>
@@ -52,7 +56,7 @@ function Select({ icon, value, options, onChange, label }: { icon: ReactNode; va
   );
 }
 
-export function Header({ query, country, city, filters, userEmail, isAdmin, notifications, onOpenNotification, onAdmin, onPostListing, onSignIn, onSignOut, onMenu, onCountry, onCity, onSearch, onApplyFilters, onToast }: Props) {
+export function Header({ query, country, city, filters, userEmail, isAdmin, notifications, onOpenNotification, onAdmin, onPostListing, onSignIn, onSignOut, onMenu, onCountry, onCity, onLang, lang, onSearch, onApplyFilters, onToast }: Props) {
   const [text, setText] = useState(query);
   const [listening, setListening] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -99,18 +103,18 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
     const w = window as unknown as { SpeechRecognition?: new () => SpeechRec; webkitSpeechRecognition?: new () => SpeechRec };
     const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
     if (!Ctor) {
-      onToast('Bu brauzer səsli axtarışı dəstəkləmir. Chrome və ya Edge ilə yoxlayın.');
+      onToast(t('Bu brauzer səsli axtarışı dəstəkləmir. Chrome və ya Edge ilə yoxlayın.'));
       return;
     }
     const rec = new Ctor();
-    rec.lang = 'az-AZ';
+    rec.lang = lang === 'en' ? 'en-US' : lang === 'ru' ? 'ru-RU' : 'az-AZ';
     rec.interimResults = false;
     rec.onresult = (e) => {
       const said = e.results[0][0].transcript;
       setText(said);
       onSearch(said);
     };
-    rec.onerror = () => onToast('Səs tanınmadı. Mikrofon icazəsini yoxlayın.');
+    rec.onerror = () => onToast(t('Səs tanınmadı. Mikrofon icazəsini yoxlayın.'));
     rec.onend = () => setListening(false);
     setListening(true);
     rec.start();
@@ -121,15 +125,23 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
   return (
     <header className="sticky top-0 z-20 print:hidden border-b border-line bg-night/85 backdrop-blur-md">
       <div className="flex flex-wrap items-center gap-2.5 px-4 py-3 sm:px-6">
-        <button type="button" onClick={onMenu} className="btn-ghost hidden !px-2.5 sm:inline-flex lg:hidden" aria-label="Menyunu aç">
+        <button type="button" onClick={onMenu} className="btn-ghost hidden !px-2.5 sm:inline-flex lg:hidden" aria-label={t('Menyunu aç')}>
           <Menu size={18} />
         </button>
 
         <div className="mr-auto flex gap-2 sm:mr-0">
           <div className="hidden sm:contents">
-            <Select icon={<Globe size={15} />} value={country} options={COUNTRIES.map((c) => c.name)} onChange={onCountry} label="Ölkə" />
+            <Select icon={<Globe size={15} />} value={country} options={COUNTRIES.map((c) => c.name)} onChange={onCountry} label={t('Ölkə')} />
           </div>
-          <Select icon={<MapPin size={15} />} value={city} options={cities} onChange={onCity} label="Şəhər" />
+          <Select icon={<MapPin size={15} />} value={city} options={cities} onChange={onCity} label={t('Şəhər')} />
+          <Select
+            icon={<Languages size={15} />}
+            value={lang}
+            options={LANGS.map((l) => l.id)}
+            display={(v) => LANGS.find((l) => l.id === v)?.short ?? v}
+            onChange={(v) => onLang(v as Lang)}
+            label={t('Saytın dili')}
+          />
         </div>
 
         <form onSubmit={submit} className="relative order-last flex min-w-0 basis-full items-center sm:order-none sm:flex-1 sm:basis-auto" role="search">
@@ -137,15 +149,15 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Təbii dildə soruşun: “30 000 AZN-dən ucuz avtomobillər”"
-            aria-label="Axtarış sorğusu"
+            placeholder={t('Təbii dildə soruşun: “30 000 AZN-dən ucuz avtomobillər”')}
+            aria-label={t('Axtarış sorğusu')}
             className="field w-full !rounded-2xl py-2.5 pl-10 pr-36"
           />
           <div className="absolute right-1.5 flex items-center gap-1">
             <button
               type="button"
               onClick={voice}
-              aria-label="Səsli axtarış"
+              aria-label={t('Səsli axtarış')}
               className={`grid h-8 w-8 place-items-center rounded-lg transition ${listening ? 'animate-pulse bg-rose-500/20 text-rose-300' : 'text-slate-400 hover:text-white'}`}
             >
               <Mic size={16} />
@@ -154,7 +166,7 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
               type="button"
               onClick={() => setFiltersOpen((v) => !v)}
               aria-expanded={filtersOpen}
-              aria-label="Süzgəclər"
+              aria-label={t('Süzgəclər')}
               className={`relative grid h-8 w-8 place-items-center rounded-lg transition ${filtersOpen ? 'bg-sky2/15 text-sky2' : 'text-slate-400 hover:text-white'}`}
             >
               <SlidersHorizontal size={16} />
@@ -163,13 +175,13 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
               )}
             </button>
             <button type="submit" className="btn-primary !rounded-xl !px-3.5 !py-1.5 text-xs">
-              Axtar
+              {t('Axtar')}
             </button>
           </div>
         </form>
 
         <div className="relative">
-          <button type="button" onClick={() => setBellOpen((v) => !v)} aria-expanded={bellOpen} aria-label="Bildirişlər" className="btn-ghost relative !px-2.5">
+          <button type="button" onClick={() => setBellOpen((v) => !v)} aria-expanded={bellOpen} aria-label={t('Bildirişlər')} className="btn-ghost relative !px-2.5">
             <Bell size={17} />
             {notifications.length > 0 && (
               <span className="num absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-good px-1 text-[10px] font-bold text-emerald-950 ring-2 ring-night">
@@ -179,10 +191,10 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
           </button>
           {bellOpen && (
             <div className="card absolute right-0 top-12 z-30 w-72 animate-rise p-3 shadow-2xl">
-              <p className="px-1 pb-2 text-xs font-semibold text-white">Bildirişlər</p>
+              <p className="px-1 pb-2 text-xs font-semibold text-white">{t('Bildirişlər')}</p>
 {notifications.length === 0 ? (
                 <p className="px-2 py-2 text-xs leading-relaxed text-slate-400">
-                  Bildiriş yoxdur. Elanı açıb qiymət xəbərdarlığı qursanız, qiymət hədəfinizə düşəndə burada görünəcək.
+                  {t('Bildiriş yoxdur. Elanı açıb qiymət xəbərdarlığı qursanız, qiymət hədəfinizə düşəndə burada görünəcək.')}
                 </p>
               ) : (
                 <ul className="space-y-1">
@@ -205,8 +217,8 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
             </div>
           )}
         </div>
-        <button type="button" onClick={onPostListing} className="btn-primary !px-2.5 sm:!px-3" title="Öz elanınızı yerləşdirin">
-          <Megaphone size={16} /> <span className="hidden md:inline">Elan yerləşdir</span>
+        <button type="button" onClick={onPostListing} className="btn-primary !px-2.5 sm:!px-3" title={t('Öz elanınızı yerləşdirin')}>
+          <Megaphone size={16} /> <span className="hidden md:inline">{t('Elan yerləşdir')}</span>
         </button>
         {userEmail ? (
           <div className="relative">
@@ -214,7 +226,7 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
               type="button"
               onClick={() => setUserOpen((v) => !v)}
               aria-expanded={userOpen}
-              aria-label="Hesab menyusu"
+              aria-label={t('Hesab menyusu')}
               className="flex items-center gap-2 rounded-xl border border-line py-1.5 pl-1.5 pr-2 hover:border-sky2/40 sm:pr-3"
             >
               <span className="grid h-7 w-7 place-items-center rounded-full bg-gradient-to-br from-brand to-sky2 text-[11px] font-bold uppercase text-white">
@@ -233,7 +245,7 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
                     onPostListing();
                   }}
                 >
-                  <Megaphone size={15} className="text-sky2" /> Mənim elanlarım
+                  <Megaphone size={15} className="text-sky2" /> {t('Mənim elanlarım')}
                 </button>
                 {isAdmin && (
                   <button
@@ -244,7 +256,7 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
                       onAdmin();
                     }}
                   >
-                    <ShieldCheck size={15} className="text-good" /> Admin paneli
+                    <ShieldCheck size={15} className="text-good" /> {t('Admin paneli')}
                   </button>
                 )}
                 <button
@@ -255,14 +267,14 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
                     onSignOut();
                   }}
                 >
-                  <LogOut size={15} /> Hesabdan çıx
+                  <LogOut size={15} /> {t('Hesabdan çıx')}
                 </button>
               </div>
             )}
           </div>
         ) : (
           <button type="button" onClick={onSignIn} className="btn-ghost">
-            <LogIn size={16} /> <span className="hidden sm:inline">Daxil ol</span>
+            <LogIn size={16} /> <span className="hidden sm:inline">{t('Daxil ol')}</span>
           </button>
         )}
       </div>
@@ -271,7 +283,7 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
         <div className="animate-rise border-t border-line px-4 py-3 sm:px-6">
           <div className="flex flex-wrap items-end gap-3 text-xs">
             <label className="grid gap-1 text-slate-400">
-              Kateqoriya
+              {t('Kateqoriya')}
               <select
                 value={filters.category ?? ''}
                 onChange={(e) => {
@@ -281,17 +293,17 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
                 }}
                 className="field !py-1.5"
               >
-                <option value="">Hamısı</option>
+                <option value="">{t('Hamısı')}</option>
                 {CATEGORIES.filter((c) => c.hasData).map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name}
+                    {t(c.name)}
                   </option>
                 ))}
               </select>
             </label>
 
             <fieldset className="grid gap-1 text-slate-400">
-              <legend className="mb-1">Qiymət (AZN)</legend>
+              <legend className="mb-1">{t('Qiymət (AZN)')}</legend>
               <div className="flex items-center gap-1.5">
                 <input
                   type="number"
@@ -301,7 +313,7 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
                   onBlur={applyPrice}
                   onKeyDown={(e) => e.key === 'Enter' && applyPrice()}
                   placeholder="min"
-                  aria-label="Minimum qiymət"
+                  aria-label={t('Minimum qiymət')}
                   className="field num w-24 !py-1.5"
                 />
                 <span className="text-slate-500">–</span>
@@ -312,17 +324,17 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
                   onChange={(e) => setMaxPrice(e.target.value)}
                   onBlur={applyPrice}
                   onKeyDown={(e) => e.key === 'Enter' && applyPrice()}
-                  placeholder="maks"
-                  aria-label="Maksimum qiymət"
+                  placeholder={t('maks')}
+                  aria-label={t('Maksimum qiymət')}
                   className="field num w-24 !py-1.5"
                 />
               </div>
             </fieldset>
 
             <label className="grid gap-1 text-slate-400">
-              Şəhər
+              {t('Şəhər')}
               <select value={filters.city ?? ''} onChange={(e) => onApplyFilters({ city: e.target.value || undefined })} className="field !py-1.5">
-                <option value="">Hamısı</option>
+                <option value="">{t('Hamısı')}</option>
                 {itemCities.map((c) => (
                   <option key={c} value={c}>
                     {c}
@@ -332,19 +344,19 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
             </label>
 
             <label className="grid gap-1 text-slate-400">
-              Reytinq
+              {t('Reytinq')}
               <select value={filters.minRating ?? ''} onChange={(e) => onApplyFilters({ minRating: e.target.value ? Number(e.target.value) : undefined })} className="field !py-1.5">
-                <option value="">İstənilən</option>
-                <option value="3">3★ və yuxarı</option>
-                <option value="4">4★ və yuxarı</option>
-                <option value="4.5">4.5★ və yuxarı</option>
+                <option value="">{t('İstənilən')}</option>
+                <option value="3">{t('{n}★ və yuxarı', { n: 3 })}</option>
+                <option value="4">{t('{n}★ və yuxarı', { n: 4 })}</option>
+                <option value="4.5">{t('{n}★ və yuxarı', { n: 4.5 })}</option>
               </select>
             </label>
 
             <label className="grid gap-1 text-slate-400">
-              AI etibarlılıq
+              {t('AI etibarlılıq')}
               <select value={filters.minReliability ?? ''} onChange={(e) => onApplyFilters({ minReliability: e.target.value ? Number(e.target.value) : undefined })} className="field !py-1.5">
-                <option value="">İstənilən</option>
+                <option value="">{t('İstənilən')}</option>
                 <option value="60">60+</option>
                 <option value="70">70+</option>
                 <option value="80">80+</option>
@@ -355,7 +367,7 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
             {(filters.category === 'realestate' || !filters.category) && (
               <>
                 <label className="grid gap-1 text-slate-400">
-                  Elan növü
+                  {t('Elan növü')}
                   <select
                     value={filters.deal ?? ''}
                     onChange={(e) => {
@@ -364,13 +376,13 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
                     }}
                     className="field !py-1.5"
                   >
-                    <option value="">Hamısı</option>
-                    <option value="rent">Kirayə</option>
-                    <option value="sale">Satılır</option>
+                    <option value="">{t('Hamısı')}</option>
+                    <option value="rent">{t('Kirayə')}</option>
+                    <option value="sale">{t('Satılır')}</option>
                   </select>
                 </label>
                 <label className="grid gap-1 text-slate-400">
-                  Otaq sayı
+                  {t('Otaq sayı')}
                   <select
                     value={filters.rooms ?? ''}
                     onChange={(e) => {
@@ -379,10 +391,10 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
                     }}
                     className="field !py-1.5"
                   >
-                    <option value="">İstənilən</option>
+                    <option value="">{t('İstənilən')}</option>
                     {[1, 2, 3, 4, 5].map((n) => (
                       <option key={n} value={n}>
-                        {n} otaq
+                        {t('{n} otaq', { n })}
                       </option>
                     ))}
                   </select>
@@ -392,7 +404,7 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
 
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line px-3 py-2 text-slate-300">
               <input type="checkbox" className="accent-sky-400" checked={Boolean(filters.cheapFirst)} onChange={(e) => onApplyFilters({ cheapFirst: e.target.checked || undefined })} />
-              Əvvəlcə ucuz
+              {t('Əvvəlcə ucuz')}
             </label>
 
             {activeCount > 0 && (
@@ -415,7 +427,7 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
                   })
                 }
               >
-                Süzgəcləri sıfırla
+                {t('Süzgəcləri sıfırla')}
               </button>
             )}
           </div>

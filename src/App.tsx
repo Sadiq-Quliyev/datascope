@@ -28,6 +28,8 @@ import {
 } from './lib/api';
 import type { StoredConversation, StoredMessage } from './lib/api';
 import { fmtPrice } from './lib/format';
+import { setLang as setUiLang, t } from './lib/i18n';
+import type { Lang } from './lib/i18n';
 import { OpenItemContext } from './lib/itemContext';
 import { SettingsContext, applyTheme, loadSettings, saveSettings } from './lib/settings';
 import type { Settings } from './lib/settings';
@@ -119,6 +121,8 @@ export default function App() {
   const [view, setView] = useState<ViewId>(() => (new URLSearchParams(window.location.search).get('view') === 'chat' ? 'chat' : 'home'));
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settings, setSettings] = useState<Settings>(loadSettings);
+  // Uşaq komponentlər bu render-də seçilmiş dildə çəkilsin
+  setUiLang(settings.lang);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [country, setCountry] = useState(settings.country);
   const [city, setCity] = useState(settings.city);
@@ -200,8 +204,8 @@ export default function App() {
       (settings.alertNotifications ? alerts : [])
         .map((a) => ({ a, item: getItem(a.itemId) }))
         .filter((x): x is { a: PriceAlert; item: Item } => Boolean(x.item) && x.item!.price <= x.a.targetPrice)
-        .map(({ item }) => ({ id: item.id, text: `“${item.title}” qiyməti hədəfinizə düşdü: indi ${fmtPrice(item)}` })),
-    [alerts, dataVersion, settings.alertNotifications],
+        .map(({ item }) => ({ id: item.id, text: t('“{q}” qiyməti hədəfinizə düşdü: indi {p}', { q: item.title, p: fmtPrice(item) }) })),
+    [alerts, dataVersion, settings.alertNotifications, settings.lang],
   );
 
   const showToast = useCallback((text: string) => {
@@ -253,7 +257,7 @@ export default function App() {
     let cancelled = false;
     refreshListings()
       .catch(() => {
-        if (!cancelled) showToast('Canlı bazaya qoşulmaq alınmadı, demo məlumat göstərilir');
+        if (!cancelled) showToast(t('Canlı bazaya qoşulmaq alınmadı, demo məlumat göstərilir'));
       })
       .finally(() => {
         if (!cancelled) applyPendingCompare();
@@ -304,7 +308,7 @@ export default function App() {
     }
     fetchFavorites(userId)
       .then((ids) => !cancelled && setFavorites(ids))
-      .catch(() => showToast('Seçilmişləri yükləmək alınmadı'));
+      .catch(() => showToast(t('Seçilmişləri yükləmək alınmadı')));
     fetchAlerts(userId)
       .then((list) => !cancelled && setAlerts(list))
       .catch(() => {
@@ -326,7 +330,7 @@ export default function App() {
   const signOut = () => {
     if (!supabase) return;
     supabase.auth.signOut().then(() => {
-      showToast('Hesabdan çıxdınız');
+      showToast(t('Hesabdan çıxdınız'));
       if (view === 'admin') navigate('home');
     });
   };
@@ -368,9 +372,9 @@ export default function App() {
     const ids = favorites;
     setFavorites([]);
     if (user) {
-      Promise.all(ids.map((id) => setFavorite(user.id, id, false))).catch(() => showToast('Seçilmişlərin bir hissəsini silmək alınmadı'));
+      Promise.all(ids.map((id) => setFavorite(user.id, id, false))).catch(() => showToast(t('Seçilmişlərin bir hissəsini silmək alınmadı')));
     }
-    showToast('Seçilmişlər təmizləndi');
+    showToast(t('Seçilmişlər təmizləndi'));
   };
 
   const quick = (next: Filters, label: string) => {
@@ -399,7 +403,7 @@ export default function App() {
     setCity(name);
     updateSettings({ city: name });
     setFilters((f) => ({ ...f, city: name }));
-    showToast(`Şəhər süzgəci: ${name}`);
+    showToast(`${t('Şəhər süzgəci')}: ${t(name)}`);
   };
 
   const toggleFavorite = (id: string) => {
@@ -409,14 +413,14 @@ export default function App() {
     if (user) {
       setFavorite(user.id, id, on).catch(() => {
         apply(!on);
-        showToast('Seçilmişləri saxlamaq alınmadı');
+        showToast(t('Seçilmişləri saxlamaq alınmadı'));
       });
     }
   };
 
   const toggleCompare = (id: string) => {
     if (!compareIds.includes(id) && compareIds.length >= 3) {
-      showToast('Eyni anda ən çox 3 variant müqayisə olunur');
+      showToast(t('Eyni anda ən çox 3 variant müqayisə olunur'));
       return;
     }
     setCompareIds((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
@@ -425,11 +429,11 @@ export default function App() {
   const setAlert = (itemId: string, targetPrice: number | null) => {
     const before = alerts;
     setAlerts((list) => (targetPrice === null ? list.filter((a) => a.itemId !== itemId) : [...list.filter((a) => a.itemId !== itemId), { itemId, targetPrice }]));
-    showToast(targetPrice === null ? 'Xəbərdarlıq silindi' : 'Xəbərdarlıq quruldu');
+    showToast(targetPrice === null ? t('Xəbərdarlıq silindi') : t('Xəbərdarlıq quruldu'));
     if (user) {
       saveAlert(user.id, { itemId, targetPrice } as PriceAlert | { itemId: string; targetPrice: null }).catch((err) => {
         setAlerts(before);
-        showToast(err instanceof Error ? err.message : 'Xəbərdarlığı saxlamaq alınmadı');
+        showToast(err instanceof Error ? err.message : t('Xəbərdarlığı saxlamaq alınmadı'));
       });
     }
   };
@@ -507,6 +511,8 @@ export default function App() {
             query={query}
             country={country}
             city={city}
+            lang={settings.lang}
+            onLang={(next: Lang) => updateSettings({ lang: next })}
             filters={filters}
             userEmail={user?.email ?? null}
             isAdmin={isAdmin}
@@ -608,10 +614,10 @@ export default function App() {
                 <span className="grid h-14 w-14 place-items-center rounded-2xl bg-sky2/15 text-sky2">
                   <ShieldCheck size={28} />
                 </span>
-                <h1 className="text-lg font-semibold text-white">Admin paneli bağlıdır</h1>
-                <p className="text-sm text-slate-400">Admin paneli üçün telefonunuzdakı autentifikator tətbiqindən 6 rəqəmli kodu təsdiqləyin.</p>
+                <h1 className="text-lg font-semibold text-white">{t('Admin paneli bağlıdır')}</h1>
+                <p className="text-sm text-slate-400">{t('Admin paneli üçün telefonunuzdakı autentifikator tətbiqindən 6 rəqəmli kodu təsdiqləyin.')}</p>
                 <button type="button" className="btn-primary mt-1" onClick={() => setMfaOpen(true)}>
-                  Kodu daxil et
+                  {t('Kodu daxil et')}
                 </button>
               </section>
             )}
@@ -674,15 +680,15 @@ export default function App() {
               if (!user) return;
               const created = await addReview({ ...input, itemId: openItem.id, userId: user.id });
               setReviews((list) => [created, ...list]);
-              showToast('Rəyiniz əlavə olundu');
+              showToast(t('Rəyiniz əlavə olundu'));
             }}
             onDeleteReview={async (r) => {
               try {
                 await deleteReview(r.id);
                 setReviews((list) => list.filter((x) => x.id !== r.id));
-                showToast('Rəy silindi');
+                showToast(t('Rəy silindi'));
               } catch (err) {
-                showToast(err instanceof Error ? err.message : 'Silmək alınmadı');
+                showToast(err instanceof Error ? err.message : t('Silmək alınmadı'));
               }
             }}
           />
@@ -722,11 +728,11 @@ export default function App() {
             onChange={updateSettings}
             onClearRecent={() => {
               setRecent([]);
-              showToast('Axtarış tarixçəsi təmizləndi');
+              showToast(t('Axtarış tarixçəsi təmizləndi'));
             }}
             onClearChat={() => {
               clearMessages();
-              showToast('AI söhbət tarixçəsi təmizləndi');
+              showToast(t('AI söhbət tarixçəsi təmizləndi'));
             }}
             onClearFavorites={clearFavorites}
             onSignIn={() => setAuthOpen(true)}

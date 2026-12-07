@@ -1,6 +1,7 @@
 import { Award, Check, ExternalLink, Heart, Info, MapPin, Star } from 'lucide-react';
 import type { Item } from '../types';
-import { fmtAZN } from '../lib/format';
+import { fmtAZN, fmtUnit } from '../lib/format';
+import { t } from '../lib/i18n';
 import { useOpenItem } from '../lib/itemContext';
 import { useSettings } from '../lib/settings';
 import { ItemArt } from './ItemArt';
@@ -62,7 +63,7 @@ export function ItemCard({ item, badge, favorite, compared, compareDisabled, onT
           type="button"
           onClick={() => onToggleFavorite(item.id)}
           aria-pressed={favorite}
-          aria-label={favorite ? 'Seçilmişlərdən çıxar' : 'Seçilmişlərə əlavə et'}
+          aria-label={favorite ? t('Seçilmişlərdən çıxar') : t('Seçilmişlərə əlavə et')}
           className={`absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full border backdrop-blur transition ${
             favorite ? 'border-rose-400/60 bg-rose-500/20 text-rose-300' : 'border-white/15 bg-night/60 text-slate-300 hover:text-white'
           }`}
@@ -80,7 +81,7 @@ export function ItemCard({ item, badge, favorite, compared, compareDisabled, onT
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hover:text-sky2 hover:underline hover:underline-offset-2"
-                title={`${hostOf(source)} saytında aç`}
+                title={t('{site} saytında aç', { site: hostOf(source) })}
               >
                 {item.title}
                 <ExternalLink size={13} className="ml-1 inline-block align-baseline text-slate-500" />
@@ -97,11 +98,11 @@ export function ItemCard({ item, badge, favorite, compared, compareDisabled, onT
           {source && (
             <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
               <a href={source} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sky2 hover:underline">
-                <ExternalLink size={11} /> {hostOf(source)} saytında bax
+                <ExternalLink size={11} /> {t('{site} saytında bax', { site: hostOf(source) })}
               </a>
               {openItem && (
                 <button type="button" onClick={() => openItem(item.id)} className="inline-flex items-center gap-1 text-slate-400 hover:text-white">
-                  <Info size={11} /> Ətraflı
+                  <Info size={11} /> {t('Ətraflı')}
                 </button>
               )}
             </div>
@@ -112,13 +113,13 @@ export function ItemCard({ item, badge, favorite, compared, compareDisabled, onT
           {item.reviews > 0 ? (
             <>
               <Stars rating={item.rating} />
-              <span className="num">{item.reviews} rəy</span>
+              <span className="num">{t('{n} rəy', { n: item.reviews })}</span>
             </>
           ) : (
-            <span>Hələ rəy yoxdur</span>
+            <span>{t('Hələ rəy yoxdur')}</span>
           )}
           <span className="ml-auto inline-flex items-center gap-1">
-            <MapPin size={12} /> {item.city}
+            <MapPin size={12} /> {t(item.city)}
           </span>
         </div>
 
@@ -137,9 +138,9 @@ export function ItemCard({ item, badge, favorite, compared, compareDisabled, onT
           <div>
             <div className="num text-lg font-bold text-white">
               {fmtAZN(item.price)}
-              {item.priceUnit && <span className="text-xs font-medium text-slate-400">{item.priceUnit}</span>}
+              {item.priceUnit && <span className="text-xs font-medium text-slate-400">{fmtUnit(item.priceUnit)}</span>}
             </div>
-            {item.reliability > 0 && <div className="num text-[11px] text-slate-500">AI etibarlılıq balı {item.reliability}/100</div>}
+            {item.reliability > 0 && <div className="num text-[11px] text-slate-500">{t('AI etibarlılıq balı')} {item.reliability}/100</div>}
           </div>
           <label
             className={`inline-flex cursor-pointer select-none items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition ${
@@ -156,7 +157,7 @@ export function ItemCard({ item, badge, favorite, compared, compareDisabled, onT
             <span className={`grid h-4 w-4 place-items-center rounded border ${compared ? 'border-sky2 bg-sky2 text-night' : 'border-slate-500'}`}>
               {compared && <Check size={12} strokeWidth={3} />}
             </span>
-            {compact ? 'Müqayisə' : 'Müqayisə et'}
+            {compact ? t('Müqayisə') : t('Müqayisə et')}
           </label>
         </div>
       </div>

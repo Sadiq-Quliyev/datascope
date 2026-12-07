@@ -1,5 +1,7 @@
 import { createContext, useContext } from 'react';
 import { COUNTRIES } from '../data/mockData';
+import { isLang } from './i18n';
+import type { Lang } from './i18n';
 
 export type Theme = 'dark' | 'light' | 'system';
 
@@ -7,6 +9,8 @@ export type Theme = 'dark' | 'light' | 'system';
 export interface Settings {
   /** Görünüş: tünd, açıq və ya cihazın temasına uyğun */
   theme: Theme;
+  /** Saytın dili: az, en, ru */
+  lang: Lang;
   country: string;
   city: string;
   /** Elanın mənbəsi varsa (turbo.az və s.), kartdakı şəkil və başlıq birbaşa həmin saytı açsın */
@@ -21,6 +25,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'dark',
+  lang: 'az',
   country: COUNTRIES[0].name,
   city: COUNTRIES[0].cities[0],
   openSource: true,
@@ -36,6 +41,7 @@ export function loadSettings(): Settings {
     const raw = window.localStorage.getItem(KEY);
     const saved = raw ? (JSON.parse(raw) as Partial<Settings>) : {};
     const merged = { ...DEFAULT_SETTINGS, ...saved };
+    if (!isLang(merged.lang)) merged.lang = DEFAULT_SETTINGS.lang;
     // Köhnəlmiş və ya səhv şəhər/ölkə saxlanıbsa, standarta qayıdırıq
     const country = COUNTRIES.find((c) => c.name === merged.country);
     if (!country) return { ...merged, country: DEFAULT_SETTINGS.country, city: DEFAULT_SETTINGS.city };

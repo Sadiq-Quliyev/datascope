@@ -15,6 +15,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { CATEGORIES, categoryCount } from '../data/mockData';
 import type { CategoryId, ViewId } from '../types';
+import { t } from '../lib/i18n';
 import { Logo } from './Logo';
 
 export const MENU: { id: ViewId; label: string; icon: LucideIcon }[] = [
@@ -48,22 +49,22 @@ interface Props {
 export function Sidebar({ view, activeCategory, compareCount, favoritesCount, isAdmin, userEmail, live, open, onSignIn, onClose, onNavigate, onCategory, onSettings }: Props) {
   return (
     <>
-      {open && <button type="button" aria-label="Menyunu bağla" className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={onClose} />}
+      {open && <button type="button" aria-label={t('Menyunu bağla')} className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={onClose} />}
       <aside
         className={`scroll-thin fixed inset-y-0 left-0 z-40 print:hidden flex w-[264px] flex-col overflow-y-auto border-r border-line bg-night/95 backdrop-blur-md transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         <div className="flex items-center justify-between px-5 pb-4 pt-5">
-          <button type="button" onClick={() => onNavigate('home')} className="rounded-lg text-left" aria-label="Əsas səhifəyə keç">
+          <button type="button" onClick={() => onNavigate('home')} className="rounded-lg text-left" aria-label={t('Əsas səhifəyə keç')}>
             <Logo />
           </button>
-          <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:text-white lg:hidden" aria-label="Menyunu bağla">
+          <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:text-white lg:hidden" aria-label={t('Menyunu bağla')}>
             <X size={18} />
           </button>
         </div>
 
-        <nav className="px-3" aria-label="Əsas menyu">
+        <nav className="px-3" aria-label={t('Əsas menyu')}>
           <ul className="space-y-0.5">
             {[...MENU, ...(isAdmin ? [{ id: 'admin' as ViewId, label: 'Admin paneli', icon: ShieldCheck }] : [])].map((m) => {
               const active = view === m.id;
@@ -80,7 +81,7 @@ export function Sidebar({ view, activeCategory, compareCount, favoritesCount, is
                     }`}
                   >
                     <m.icon size={17} className={active ? 'text-sky2' : ''} />
-                    {m.label}
+                    {t(m.label)}
                     {m.id === 'compare' && compareCount > 0 && (
                       <span className="num ml-auto rounded-full bg-sky2/15 px-2 py-0.5 text-[11px] font-semibold text-sky2">{compareCount}</span>
                     )}
@@ -95,7 +96,7 @@ export function Sidebar({ view, activeCategory, compareCount, favoritesCount, is
         </nav>
 
         <div className="mt-5 px-3">
-          <h2 className="px-3 pb-2 text-xs font-semibold text-slate-500">Kateqoriyalar</h2>
+          <h2 className="px-3 pb-2 text-xs font-semibold text-slate-500">{t('Kateqoriyalar')}</h2>
           <ul className="space-y-0.5">
             {CATEGORIES.map((c) => {
               const active = view === 'search' && activeCategory === c.id;
@@ -110,9 +111,9 @@ export function Sidebar({ view, activeCategory, compareCount, favoritesCount, is
                     }`}
                   >
                     <c.icon size={16} className={active ? 'text-sky2' : !empty ? 'text-slate-300' : 'text-slate-600'} />
-                    <span className="flex-1">{c.name}</span>
-                    {c.niche && <span className="rounded-full border border-sky2/30 px-1.5 py-0.5 text-[10px] text-sky2">Niş</span>}
-                    {empty && <span className="text-[10px] text-slate-600">Boş</span>}
+                    <span className="flex-1">{t(c.name)}</span>
+                    {c.niche && <span className="rounded-full border border-sky2/30 px-1.5 py-0.5 text-[10px] text-sky2">{t('Niş')}</span>}
+                    {empty && <span className="text-[10px] text-slate-600">{t('Boş')}</span>}
                   </button>
                 </li>
               );
@@ -130,15 +131,15 @@ export function Sidebar({ view, activeCategory, compareCount, favoritesCount, is
                 <div className="truncate text-sm font-medium text-white">{userEmail.split('@')[0]}</div>
               ) : (
                 <button type="button" onClick={onSignIn} className="text-sm font-medium text-white hover:text-sky2">
-                  Daxil ol
+                  {t('Daxil ol')}
                 </button>
               )}
               <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
                 <i className={`h-1.5 w-1.5 rounded-full ${live ? 'bg-good' : 'bg-rate'}`} />
-                {live ? 'Canlı baza' : 'Demo məlumat'}
+                {live ? t('Canlı baza') : t('Demo məlumat')}
               </div>
             </div>
-            <button type="button" className="rounded-lg p-1.5 text-slate-400 hover:text-white" aria-label="Tənzimləmələr" onClick={onSettings} title="Tənzimləmələr">
+            <button type="button" className="rounded-lg p-1.5 text-slate-400 hover:text-white" aria-label={t('Tənzimləmələr')} onClick={onSettings} title={t('Tənzimləmələr')}>
               <Settings size={16} />
             </button>
           </div>

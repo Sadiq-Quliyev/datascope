@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { CATEGORIES, categoryCount } from '../data/mockData';
 import { supabase } from '../lib/supabase';
+import { t } from '../lib/i18n';
 import { LogoMark } from './Logo';
 
 /** signin/signup: adi giriş; reset: bərpa linki istəmək; recover: linkdən gəlib yeni şifrə qoymaq */
@@ -27,7 +28,7 @@ const ERRORS: [string, string][] = [
 
 function translate(message: string): string {
   const hit = ERRORS.find(([key]) => message.toLowerCase().includes(key.toLowerCase()));
-  return hit ? hit[1] : `Əməliyyat alınmadı: ${message}`;
+  return hit ? t(hit[1]) : `${t('Əməliyyat alınmadı')}: ${message}`;
 }
 
 const TAGLINES = ['Avtomobil, əmlak və elektronikanı bir yerdə müqayisə et', 'Qiymət düşəndə ilk sən xəbər tut', 'Sualını adi dildə yaz, AI cavablandırsın', 'Seçilmişlərin bütün cihazlarında'];
@@ -130,18 +131,18 @@ function Showcase() {
           <div className="text-xl font-bold tracking-tight text-[#F8FAFC]">
             DataScope <span className="auth-shimmer-text">AI</span>
           </div>
-          <div className="text-xs text-[#94A3B8]">Axtar • Analiz et • Daha yaxşı qərar ver</div>
+          <div className="text-xs text-[#94A3B8]">{t('Axtar • Analiz et • Daha yaxşı qərar ver')}</div>
         </div>
       </div>
 
       <div className="relative">
         <h2 className="text-4xl font-extrabold leading-tight tracking-tight text-[#F8FAFC] xl:text-5xl">
-          Ağıllı seçim
+          {t('Ağıllı seçim')}
           <br />
-          <span className="auth-shimmer-text">bir axtarışla</span> başlayır
+          <span className="auth-shimmer-text">{t('bir axtarışla')}</span> {t('başlayır')}
         </h2>
         <p key={tag} className="auth-in mt-5 h-6 text-base text-[#BAE6FD]">
-          {TAGLINES[tag]}
+          {t(TAGLINES[tag])}
         </p>
 
         {/* üzən kateqoriya kartları */}
@@ -169,8 +170,8 @@ function Showcase() {
                   <Icon size={18} />
                 </span>
                 <span className="leading-tight">
-                  <span className="block text-sm font-semibold text-[#F8FAFC]">{c.name}</span>
-                  <span className="num block text-xs text-[#94A3B8]">{n} elan</span>
+                  <span className="block text-sm font-semibold text-[#F8FAFC]">{t(c.name)}</span>
+                  <span className="num block text-xs text-[#94A3B8]">{t('{n} elan', { n })}</span>
                 </span>
               </div>
             );
@@ -182,18 +183,18 @@ function Showcase() {
         {total > 0 && (
           <div>
             <div className="num text-3xl font-bold text-[#F8FAFC]">{totalUp}</div>
-            <div className="text-xs text-[#94A3B8]">elan</div>
+            <div className="text-xs text-[#94A3B8]">{t('elan')}</div>
           </div>
         )}
         {filled > 0 && (
           <div>
             <div className="num text-3xl font-bold text-[#F8FAFC]">{filledUp}</div>
-            <div className="text-xs text-[#94A3B8]">kateqoriya</div>
+            <div className="text-xs text-[#94A3B8]">{t('kateqoriya')}</div>
           </div>
         )}
         <div>
           <div className="text-3xl font-bold text-[#F8FAFC]">AZ · EN · RU</div>
-          <div className="text-xs text-[#94A3B8]">sorğu dilləri</div>
+          <div className="text-xs text-[#94A3B8]">{t('sorğu dilləri')}</div>
         </div>
       </div>
     </div>
@@ -256,36 +257,36 @@ export function AuthModal({ initialMode = 'signin', onClose, onToast }: Props) {
     setError(null);
     setNotice(null);
 
-    if (mode !== 'recover' && !/^\S+@\S+\.\S+$/.test(email.trim())) return fail('E-poçt ünvanını düzgün yazın.');
-    if ((mode === 'signup' || mode === 'recover') && password.length < 6) return fail('Şifrə ən azı 6 simvol olmalıdır.');
-    if (mode === 'recover' && password !== repeat) return fail('Şifrələr eyni deyil.');
-    if (mode === 'signin' && !password) return fail('Şifrəni yazın.');
+    if (mode !== 'recover' && !/^\S+@\S+\.\S+$/.test(email.trim())) return fail(t('E-poçt ünvanını düzgün yazın.'));
+    if ((mode === 'signup' || mode === 'recover') && password.length < 6) return fail(t('Şifrə ən azı 6 simvol olmalıdır.'));
+    if (mode === 'recover' && password !== repeat) return fail(t('Şifrələr eyni deyil.'));
+    if (mode === 'signin' && !password) return fail(t('Şifrəni yazın.'));
 
     setBusy(true);
     try {
       if (mode === 'signin') {
         const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (err) fail(translate(err.message));
-        else finish('Xoş gəldiniz!');
+        else finish(t('Xoş gəldiniz!'));
       } else if (mode === 'signup') {
         const { data, error: err } = await supabase.auth.signUp({ email: email.trim(), password });
         if (err) fail(translate(err.message));
-        else if (data.session) finish('Hesab yaradıldı');
+        else if (data.session) finish(t('Hesab yaradıldı'));
         else {
           setMode('signin');
-          setNotice('Təsdiq linki e-poçtunuza göndərildi. Linkə keçdikdən sonra daxil olun.');
+          setNotice(t('Təsdiq linki e-poçtunuza göndərildi. Linkə keçdikdən sonra daxil olun.'));
         }
       } else if (mode === 'reset') {
         const { error: err } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin });
         if (err) fail(translate(err.message));
-        else setNotice('Hesab varsa, şifrəni bərpa linki e-poçtunuza göndərildi. Linkə keçin, sayt yeni şifrə soruşacaq.');
+        else setNotice(t('Hesab varsa, şifrəni bərpa linki e-poçtunuza göndərildi. Linkə keçin, sayt yeni şifrə soruşacaq.'));
       } else {
         const { error: err } = await supabase.auth.updateUser({ password });
         if (err) fail(translate(err.message));
-        else finish('Yeni şifrə saxlanıldı');
+        else finish(t('Yeni şifrə saxlanıldı'));
       }
     } catch {
-      fail('Serverlə əlaqə qurulmadı. İnternet bağlantısını yoxlayın.');
+      fail(t('Serverlə əlaqə qurulmadı. İnternet bağlantısını yoxlayın.'));
     } finally {
       setBusy(false);
     }
@@ -313,7 +314,7 @@ export function AuthModal({ initialMode = 'signin', onClose, onToast }: Props) {
           type="button"
           onClick={onClose}
           disabled={busy}
-          aria-label="Bağla"
+          aria-label={t('Bağla')}
           className="absolute right-4 top-4 z-10 grid h-10 w-10 place-items-center rounded-full border border-line bg-panel/80 text-slate-400 transition hover:rotate-90 hover:text-white"
         >
           <X size={18} />
@@ -332,7 +333,7 @@ export function AuthModal({ initialMode = 'signin', onClose, onToast }: Props) {
               <span className="auth-pop grid h-20 w-20 place-items-center rounded-full bg-gradient-to-br from-emerald-400 to-sky-500 text-[#fff] shadow-[0_0_60px_-10px_rgba(16,185,129,.7)]">
                 <Check size={40} strokeWidth={3} />
               </span>
-              <p className="text-lg font-semibold text-white">Hazırdır!</p>
+              <p className="text-lg font-semibold text-white">{t('Hazırdır!')}</p>
             </div>
           ) : (
             <>
@@ -350,33 +351,33 @@ export function AuthModal({ initialMode = 'signin', onClose, onToast }: Props) {
                       aria-pressed={mode === m}
                       className={`relative z-10 rounded-xl py-2.5 text-sm font-semibold transition-colors ${mode === m ? 'auth-tab-on' : 'text-slate-400 hover:text-white'}`}
                     >
-                      {m === 'signin' ? 'Daxil ol' : 'Qeydiyyat'}
+                      {m === 'signin' ? t('Daxil ol') : t('Qeydiyyat')}
                     </button>
                   ))}
                 </div>
               )}
               {mode === 'reset' && (
                 <button type="button" onClick={() => switchMode('signin')} className="mb-6 inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-white">
-                  <ArrowLeft size={15} /> Girişə qayıt
+                  <ArrowLeft size={15} /> {t('Girişə qayıt')}
                 </button>
               )}
 
               <div key={mode} className="auth-in">
                 <h1 id="auth-title" className="text-2xl font-bold tracking-tight text-white">
-                  {titles[mode][0]}
+                  {t(titles[mode][0])}
                 </h1>
-                <p className="mt-1.5 text-sm text-slate-400">{titles[mode][1]}</p>
+                <p className="mt-1.5 text-sm text-slate-400">{t(titles[mode][1])}</p>
 
                 {!supabase ? (
                   <p className="mt-6 rounded-xl border border-rate/40 bg-rate/10 px-4 py-3 text-sm leading-relaxed text-amber-100">
-                    Hesablar hələ qoşulmayıb. README-dəki “Əsl versiya” bölməsinə uyğun olaraq Supabase layihəsi yaradın və <code>.env.local</code> faylını doldurun.
+                    {t('Hesablar hələ qoşulmayıb. README-dəki “Əsl versiya” bölməsinə uyğun olaraq Supabase layihəsi yaradın və')} <code>.env.local</code> {t('faylını doldurun.')}
                   </p>
                 ) : (
                   <form onSubmit={submit} noValidate className="mt-7 grid gap-3.5">
                     {mode !== 'recover' && (
                       <Field icon={<Mail size={17} />}>
                         <label className="sr-only" htmlFor="auth-email">
-                          E-poçt
+                          {t('E-poçt')}
                         </label>
                         <input
                           ref={emailRef}
@@ -384,7 +385,7 @@ export function AuthModal({ initialMode = 'signin', onClose, onToast }: Props) {
                           type="email"
                           autoComplete="email"
                           autoFocus
-                          placeholder="E-poçt"
+                          placeholder={t('E-poçt')}
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
                           className={inputCls}
@@ -399,7 +400,7 @@ export function AuthModal({ initialMode = 'signin', onClose, onToast }: Props) {
                           <button
                             type="button"
                             onClick={() => setShow((v) => !v)}
-                            aria-label={show ? 'Şifrəni gizlət' : 'Şifrəni göstər'}
+                            aria-label={show ? t('Şifrəni gizlət') : t('Şifrəni göstər')}
                             className="mr-2 rounded-lg p-1.5 text-slate-500 transition hover:text-white"
                           >
                             {show ? <EyeOff size={17} /> : <Eye size={17} />}
@@ -407,14 +408,14 @@ export function AuthModal({ initialMode = 'signin', onClose, onToast }: Props) {
                         }
                       >
                         <label className="sr-only" htmlFor="auth-password">
-                          {mode === 'recover' ? 'Yeni şifrə' : 'Şifrə'}
+                          {mode === 'recover' ? t('Yeni şifrə') : t('Şifrə')}
                         </label>
                         <input
                           id="auth-password"
                           type={show ? 'text' : 'password'}
                           autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
                           autoFocus={mode === 'recover'}
-                          placeholder={mode === 'recover' ? 'Yeni şifrə' : 'Şifrə'}
+                          placeholder={mode === 'recover' ? t('Yeni şifrə') : t('Şifrə')}
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
                           className={inputCls}
@@ -425,13 +426,13 @@ export function AuthModal({ initialMode = 'signin', onClose, onToast }: Props) {
                     {mode === 'recover' && (
                       <Field icon={<KeyRound size={17} />}>
                         <label className="sr-only" htmlFor="auth-repeat">
-                          Şifrəni təkrarlayın
+                          {t('Şifrəni təkrarlayın')}
                         </label>
                         <input
                           id="auth-repeat"
                           type={show ? 'text' : 'password'}
                           autoComplete="new-password"
-                          placeholder="Şifrəni təkrarlayın"
+                          placeholder={t('Şifrəni təkrarlayın')}
                           value={repeat}
                           onChange={(e) => setRepeat(e.target.value)}
                           className={inputCls}
@@ -446,13 +447,13 @@ export function AuthModal({ initialMode = 'signin', onClose, onToast }: Props) {
                             <span key={i} className={`h-1.5 rounded-full transition-colors duration-300 ${i <= level ? STRENGTH[level].color : 'bg-line'}`} />
                           ))}
                         </div>
-                        <span className="w-12 text-right text-xs text-slate-400">{STRENGTH[level].label}</span>
+                        <span className="w-12 text-right text-xs text-slate-400">{t(STRENGTH[level].label)}</span>
                       </div>
                     )}
 
                     {mode === 'signin' && (
                       <button type="button" onClick={() => switchMode('reset')} className="justify-self-end text-xs text-slate-400 hover:text-sky2">
-                        Şifrəni unutmusunuz?
+                        {t('Şifrəni unutmusunuz?')}
                       </button>
                     )}
 
@@ -469,14 +470,14 @@ export function AuthModal({ initialMode = 'signin', onClose, onToast }: Props) {
 
                     <button type="submit" className="btn-primary auth-cta mt-2 !py-3 text-[15px]" disabled={busy}>
                       {busy && <Loader2 size={17} className="animate-spin" />}
-                      {submitLabel[mode]}
+                      {t(submitLabel[mode])}
                     </button>
                   </form>
                 )}
 
                 {mode === 'signup' && (
                   <p className="mt-6 text-center text-xs leading-relaxed text-slate-500">
-                    Qeydiyyatdan keçməklə hesabınızın seçilmişlər, rəylər və xəbərdarlıqlar üçün saxlanmasına razılaşırsınız.
+                    {t('Qeydiyyatdan keçməklə hesabınızın seçilmişlər, rəylər və xəbərdarlıqlar üçün saxlanmasına razılaşırsınız.')}
                   </p>
                 )}
               </div>

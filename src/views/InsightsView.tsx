@@ -5,6 +5,7 @@ import { ItemCard } from '../components/ItemCard';
 import { ComparisonTable, EmptyNote, Panel, ScatterWidget, SentimentDonut, TopPick } from '../components/Widgets';
 import { DATA_CATEGORIES, ITEMS, POPULAR_SEARCHES, PRICE_TRENDS, REVIEWS, getCategory, getItem } from '../data/mockData';
 import { fmtAZN, fmtCompact, fmtNumber } from '../lib/format';
+import { t, t as tr } from '../lib/i18n';
 import { matchScore, metaForItems, runSearch } from '../lib/searchEngine';
 import { buildTrend, trendRange } from '../lib/trends';
 import type { DataCategoryId, Item, PricePoint, Review, ViewId } from '../types';
@@ -71,7 +72,7 @@ function CategoryTabs({ value, onChange }: { value: DataCategoryId; onChange: (v
             onClick={() => onChange(id)}
             className={`chip transition ${active ? '!border-sky2/60 !bg-sky2/10 !text-sky2' : 'hover:text-white'}`}
           >
-            <c.icon size={14} /> {c.name}
+            <c.icon size={14} /> {t(c.name)}
           </button>
         );
       })}
@@ -94,7 +95,7 @@ function Analytics() {
   const cat: DataCategoryId = chosen && filled.includes(chosen) ? chosen : filled[0] ?? 'cars';
   const meta = getCategory(cat);
   const items = ITEMS.filter((i) => i.category === cat);
-  if (items.length === 0) return <EmptyNote>Analiz üçün hələ elan yoxdur.</EmptyNote>;
+  if (items.length === 0) return <EmptyNote>{t('Analiz üçün hələ elan yoxdur.')}</EmptyNote>;
   const avg = (pick: (i: Item) => number) => items.reduce((n, i) => n + pick(i), 0) / items.length;
   /** Yalnız məlumatı olan elanlar üzrə orta (0 = məlumat yoxdur). Heç biri yoxdursa null. */
   const avgKnown = (pick: (i: Item) => number) => {
@@ -112,20 +113,20 @@ function Analytics() {
     <div className="space-y-5">
       <CategoryTabs value={cat} onChange={setCat} />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi label="Elan sayı" value={String(items.length)} />
-        <Kpi label={mixed ? 'Orta kirayə (aylıq)' : 'Orta qiymət'} value={fmtAZN(mixed ? items.filter((i) => i.deal === 'rent').reduce((n, i, _, a) => n + i.price / a.length, 0) : avg((i) => i.price))} />
-        <Kpi label="Orta reytinq" value={rating === null ? '—' : rating.toFixed(2)} />
-        <Kpi label="Orta AI etibarlılıq balı" value={reliability === null ? '—' : `${Math.round(reliability)}/100`} />
+        <Kpi label={t('Elan sayı')} value={String(items.length)} />
+        <Kpi label={mixed ? t('Orta kirayə (aylıq)') : t('Orta qiymət')} value={fmtAZN(mixed ? items.filter((i) => i.deal === 'rent').reduce((n, i, _, a) => n + i.price / a.length, 0) : avg((i) => i.price))} />
+        <Kpi label={t('Orta reytinq')} value={rating === null ? '—' : rating.toFixed(2)} />
+        <Kpi label={t('Orta AI etibarlılıq balı')} value={reliability === null ? '—' : `${Math.round(reliability)}/100`} />
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 2xl:grid-cols-2">
-        <Panel title="Elanlar üzrə qiymət (AZN)" hint={mixed ? 'Kirayə aylıq, satış tam qiymətlə; loqarifmik şkala' : 'Ucuzdan bahaya'}>
+        <Panel title={t('Elanlar üzrə qiymət (AZN)')} hint={mixed ? t('Kirayə aylıq, satış tam qiymətlə; loqarifmik şkala') : t('Ucuzdan bahaya')}>
           <div style={{ height: Math.max(260, byPrice.length * 30) }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={byPrice} layout="vertical" margin={{ left: 8, right: 16 }}>
                 <CartesianGrid stroke="#1E293B" horizontal={false} />
                 <XAxis type="number" scale={mixed ? 'log' : 'linear'} domain={mixed ? [100, 'auto'] : [0, 'auto']} tick={axisTick} stroke="#1E293B" tickFormatter={(v: number) => fmtCompact(v)} />
                 <YAxis type="category" dataKey="name" width={170} tick={axisTick} stroke="#1E293B" />
-                <Tooltip cursor={{ fill: 'rgba(56,189,248,0.06)' }} contentStyle={tipStyle} formatter={(v) => [fmtAZN(Number(v)), 'Qiymət']} />
+                <Tooltip cursor={{ fill: 'rgba(56,189,248,0.06)' }} contentStyle={tipStyle} formatter={(v) => [fmtAZN(Number(v)), t('Qiymət')]} />
                 <Bar dataKey="price" radius={[0, 6, 6, 0]} barSize={14}>
                   {byPrice.map((d) => (
                     <Cell key={d.name} fill={d.deal === 'sale' ? '#10B981' : '#38BDF8'} />
@@ -136,19 +137,19 @@ function Analytics() {
           </div>
           {mixed && (
             <div className="mt-2 flex gap-4 text-[11px] text-slate-400">
-              <span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-sky2" /> Kirayə</span>
-              <span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-good" /> Satılır</span>
+              <span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-sky2" /> {t('Kirayə')}</span>
+              <span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-good" /> {t('Satılır')}</span>
             </div>
           )}
         </Panel>
-        <Panel title="AI etibarlılıq balı" hint="Yüksəkdən aşağıya">
+        <Panel title={t('AI etibarlılıq balı')} hint={t('Yüksəkdən aşağıya')}>
           <div style={{ height: Math.max(260, byRel.length * 30) }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={byRel} layout="vertical" margin={{ left: 8, right: 16 }}>
                 <CartesianGrid stroke="#1E293B" horizontal={false} />
                 <XAxis type="number" domain={[0, 100]} tick={axisTick} stroke="#1E293B" />
                 <YAxis type="category" dataKey="name" width={170} tick={axisTick} stroke="#1E293B" />
-                <Tooltip cursor={{ fill: 'rgba(56,189,248,0.06)' }} contentStyle={tipStyle} formatter={(v) => [`${v}/100`, 'Etibarlılıq']} />
+                <Tooltip cursor={{ fill: 'rgba(56,189,248,0.06)' }} contentStyle={tipStyle} formatter={(v) => [`${v}/100`, t('Etibarlılıq')]} />
                 <Bar dataKey="reliability" fill="#2563EB" radius={[0, 6, 6, 0]} barSize={14} />
               </BarChart>
             </ResponsiveContainer>
@@ -178,8 +179,8 @@ function Trends({ onSearch, live, history }: { onSearch: (q: string) => void; li
       {!real && (
         <p className="rounded-xl border border-rate/40 bg-rate/10 px-4 py-3 text-sm text-amber-100">
           {live
-            ? 'Qrafik hələ nümunə məlumatdır. Real trend üçün admin paneldə “Bugünkü qiymətləri qeyd et” düyməsini ən azı iki fərqli gündə basın (və ya README-dəki gündəlik avtomatik qeydi qurun).'
-            : 'Bu səhifədəki qiymət indeksi nümunə məlumatdır.'}
+            ? t('Qrafik hələ nümunə məlumatdır. Real trend üçün admin paneldə “Bugünkü qiymətləri qeyd et” düyməsini ən azı iki fərqli gündə basın (və ya README-dəki gündəlik avtomatik qeydi qurun).')
+            : t('Bu səhifədəki qiymət indeksi nümunə məlumatdır.')}
         </p>
       )}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -191,41 +192,41 @@ function Trends({ onSearch, live, history }: { onSearch: (q: string) => void; li
           return (
             <div key={s.key} className="card p-4">
               <div className="flex items-center gap-2 text-xs text-slate-400">
-                <i className="h-2.5 w-2.5 rounded-full" style={{ background: s.color }} /> {getCategory(s.key)?.name}
+                <i className="h-2.5 w-2.5 rounded-full" style={{ background: s.color }} /> {t(getCategory(s.key)?.name ?? '')}
               </div>
               <div className={`num mt-1 text-2xl font-bold ${change >= 0 ? 'text-white' : 'text-good'}`}>
                 {change >= 0 ? '+' : '−'}
                 {Math.abs(change)}%
               </div>
-              <div className="text-[11px] text-slate-500">{range ? `${range.from} – ${range.to} arası dəyişim` : '12 ayda orta qiymət dəyişimi'}</div>
+              <div className="text-[11px] text-slate-500">{range ? t('{from} – {to} arası dəyişim', { from: range.from, to: range.to }) : t('12 ayda orta qiymət dəyişimi')}</div>
             </div>
           );
         })}
       </div>
-      <Panel title="Qiymət indeksi" hint={range ? `${range.from} = 100` : 'Dekabr = 100, nümunə'}>
+      <Panel title={t('Qiymət indeksi')} hint={range ? `${range.from} = 100` : t('Dekabr = 100, nümunə')}>
         <div className="h-72">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={data} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
               <CartesianGrid stroke="#1E293B" strokeDasharray="3 4" />
-              <XAxis dataKey="month" tick={axisTick} stroke="#1E293B" />
+              <XAxis dataKey="month" tickFormatter={(m: string) => t(m)} tick={axisTick} stroke="#1E293B" />
               <YAxis domain={[lo, hi]} tick={axisTick} stroke="#1E293B" width={36} />
-              <Tooltip contentStyle={tipStyle} />
+              <Tooltip contentStyle={tipStyle} labelFormatter={(m) => t(String(m))} />
               <Legend iconType="circle" wrapperStyle={{ fontSize: 12, color: '#CBD5E1' }} />
               {series.map((s) => (
-                <Line key={s.key} connectNulls type="monotone" dataKey={s.key} name={getCategory(s.key)?.name} stroke={s.color} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+                <Line key={s.key} connectNulls type="monotone" dataKey={s.key} name={t(getCategory(s.key)?.name ?? '')} stroke={s.color} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
               ))}
             </LineChart>
           </ResponsiveContainer>
         </div>
       </Panel>
-      <Panel title="Ən çox axtarılanlar">
+      <Panel title={t('Ən çox axtarılanlar')}>
         <ol className="divide-y divide-line">
           {[...POPULAR_SEARCHES].sort((a, b) => b.views - a.views).map((p, i) => (
             <li key={p.query}>
-              <button type="button" onClick={() => onSearch(p.query)} className="flex w-full items-center gap-3 py-3 text-left text-sm hover:text-white">
+              <button type="button" onClick={() => onSearch(t(p.query))} className="flex w-full items-center gap-3 py-3 text-left text-sm hover:text-white">
                 <span className="num w-5 text-slate-500">{i + 1}</span>
-                <span className="flex-1 text-slate-200">{p.query}</span>
-                <span className="num text-xs text-slate-500">{fmtNumber(p.views)} baxış</span>
+                <span className="flex-1 text-slate-200">{t(p.query)}</span>
+                <span className="num text-xs text-slate-500">{t('{n} baxış', { n: fmtNumber(p.views) })}</span>
               </button>
             </li>
           ))}
@@ -243,12 +244,12 @@ function Recommendations({ onCategory }: { onCategory: (id: DataCategoryId) => v
         const best = runSearch({ category: id, terms: [] })[0] ?? null;
         return (
           <div key={id} className="space-y-2">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-white">{cat && <cat.icon size={16} className="text-sky2" />} {cat?.name}</h2>
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-white">{cat && <cat.icon size={16} className="text-sky2" />} {cat && t(cat.name)}</h2>
             <TopPick
               item={best}
               action={
                 <button type="button" className="btn-ghost w-full" onClick={() => onCategory(id)}>
-                  Bu kateqoriyanın bütün nəticələri
+                  {t('Bu kateqoriyanın bütün nəticələri')}
                 </button>
               }
             />
@@ -282,13 +283,13 @@ function Reviews({ live, realReviews }: { live: boolean; realReviews: Review[] }
               onClick={() => setTone(t)}
               className={`chip transition ${tone === t ? '!border-sky2/60 !bg-sky2/10 !text-sky2' : 'hover:text-white'}`}
             >
-              {TONE_LABEL[t]}
+              {tr(TONE_LABEL[t])}
               <span className="num text-slate-500">{t === 'all' ? source.length : source.filter((r) => r.tone === t).length}</span>
             </button>
           ))}
         </div>
         {list.length === 0 && (
-          <EmptyNote>{source.length === 0 ? 'Saytda hələ rəy yazılmayıb. Elanı açıb “Rəy yazın” bölməsindən ilk rəyi yazın.' : 'Bu növdə rəy yoxdur.'}</EmptyNote>
+          <EmptyNote>{source.length === 0 ? t('Saytda hələ rəy yazılmayıb. Elanı açıb “Rəy yazın” bölməsindən ilk rəyi yazın.') : t('Bu növdə rəy yoxdur.')}</EmptyNote>
         )}
         {list.map((r) => {
           const item = getItem(r.itemId);
@@ -302,17 +303,17 @@ function Reviews({ live, realReviews }: { live: boolean; realReviews: Review[] }
                     {[r.city, r.date].filter(Boolean).join(', ')}
                   </div>
                 </div>
-                <span className="inline-flex text-rate" aria-label={`${r.rating} ulduz`}>
+                <span className="inline-flex text-rate" aria-label={t('{n} ulduz', { n: r.rating })}>
                   {[1, 2, 3, 4, 5].map((n) => (
                     <Star key={n} size={13} fill={n <= r.rating ? 'currentColor' : 'none'} strokeWidth={n <= r.rating ? 0 : 1.5} className={n <= r.rating ? '' : 'text-slate-600'} />
                   ))}
                 </span>
-                <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${TONE_CLASS[r.tone]}`}>{TONE_LABEL[r.tone]}</span>
+                <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${TONE_CLASS[r.tone]}`}>{t(TONE_LABEL[r.tone])}</span>
               </header>
               <p className="mt-3 text-sm leading-relaxed text-slate-200">{r.text}</p>
               {item && (
                 <p className="mt-3 text-xs text-slate-500">
-                  Elan: <span className="text-slate-300">{item.title}</span>, {getCategory(item.category)?.name}
+                  {t('Elan')}: <span className="text-slate-300">{item.title}</span>, {t(getCategory(item.category)?.name ?? '')}
                 </p>
               )}
             </article>
@@ -327,7 +328,7 @@ function Reviews({ live, realReviews }: { live: boolean; realReviews: Review[] }
 }
 
 export function InsightsView(p: Props) {
-  const head = TITLES[p.mode];
+  const head = { title: t(TITLES[p.mode].title), lead: t(TITLES[p.mode].lead) };
   const usingSelection = p.compareItems.length >= 2;
   const table = usingSelection ? p.compareItems : p.results.slice(0, 3);
   const pool = usingSelection ? p.compareItems : p.results.slice(0, 6);
@@ -336,9 +337,9 @@ export function InsightsView(p: Props) {
     const url = `${window.location.origin}${window.location.pathname}?compare=${encodeURIComponent(table.map((i) => i.id).join(','))}`;
     try {
       await navigator.clipboard.writeText(url);
-      p.onToast('Müqayisə linki kopyalandı');
+      p.onToast(t('Müqayisə linki kopyalandı'));
     } catch {
-      window.prompt('Linki kopyalayın:', url);
+      window.prompt(t('Linki kopyalayın:'), url);
     }
   };
 
@@ -354,27 +355,27 @@ export function InsightsView(p: Props) {
           <div className="flex flex-wrap items-center gap-3 text-sm text-slate-300">
             {usingSelection ? (
               <>
-                <span>{p.compareItems.length} variant seçilib.</span>
+                <span>{t('{n} variant seçilib.', { n: p.compareItems.length })}</span>
                 <button type="button" className="btn-ghost !py-1.5 text-xs print:hidden" onClick={p.onClearCompare}>
-                  Seçimi təmizlə
+                  {t('Seçimi təmizlə')}
                 </button>
               </>
             ) : (
-              <span>Hələ ən azı iki variant seçilməyib, ona görə son axtarışın ilk nəticələri göstərilir. Kartlardakı “Müqayisə et” ilə öz seçiminizi edin.</span>
+              <span>{t('Hələ ən azı iki variant seçilməyib, ona görə son axtarışın ilk nəticələri göstərilir. Kartlardakı “Müqayisə et” ilə öz seçiminizi edin.')}</span>
             )}
             {table.length > 1 && (
               <div className="ml-auto flex gap-2 print:hidden">
                 <button type="button" className="btn-ghost !py-1.5 text-xs" onClick={shareCompare}>
-                  <Link2 size={14} /> Linki kopyala
+                  <Link2 size={14} /> {t('Linki kopyala')}
                 </button>
                 <button type="button" className="btn-ghost !py-1.5 text-xs" onClick={() => window.print()}>
-                  <Printer size={14} /> Çap et / PDF
+                  <Printer size={14} /> {t('Çap et / PDF')}
                 </button>
               </div>
             )}
           </div>
           {table.length === 0 ? (
-            <EmptyNote>Müqayisə üçün əvvəlcə axtarış edin və ya sol menyudan kateqoriya seçin.</EmptyNote>
+            <EmptyNote>{t('Müqayisə üçün əvvəlcə axtarış edin və ya sol menyudan kateqoriya seçin.')}</EmptyNote>
           ) : (
             <>
               <div className="grid grid-cols-[minmax(0,1fr)] gap-5 2xl:grid-cols-2">
@@ -404,8 +405,8 @@ export function InsightsView(p: Props) {
       {p.mode === 'reviews' && <Reviews live={p.live} realReviews={p.reviews} />}
       <p className="text-[11px] text-slate-600">
         {p.live
-          ? `Elanlar, saytda yazılmış rəylər və qiymət tarixçəsi canlı bazadan gəlir (${ITEMS.length} elan).`
-          : `Bütün rəqəmlər nümayiş üçün hazırlanmış süni məlumatdır. ${filledCategories().length} kateqoriya üzrə ${ITEMS.length} elan.`}
+          ? t('Elanlar, saytda yazılmış rəylər və qiymət tarixçəsi canlı bazadan gəlir ({n} elan).', { n: ITEMS.length })
+          : t('Bütün rəqəmlər nümayiş üçün hazırlanmış süni məlumatdır. {k} kateqoriya üzrə {n} elan.', { k: filledCategories().length, n: ITEMS.length })}
       </p>
     </div>
   );

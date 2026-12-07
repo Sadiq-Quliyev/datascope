@@ -14,6 +14,7 @@ import type {
 import { CHAT_TEXTS, chatLang } from './chatI18n';
 import type { ChatTexts } from './chatI18n';
 import { fmtAZN, fmtMetric } from './format';
+import { t as tr } from './i18n';
 
 /* ------------------------------------------------------------------ */
 /* Normallaşdırma                                                      */
@@ -380,25 +381,26 @@ export function metaForItems(items: Item[]): CategoryMeta | null {
 /* ------------------------------------------------------------------ */
 
 export function chipsFor(f: Filters): FilterChip[] {
+  const t = tr;
   const chips: FilterChip[] = [];
   const cat = getCategory(f.category);
-  if (cat) chips.push({ key: 'category', label: `Kateqoriya: ${cat.name}` });
+  if (cat) chips.push({ key: 'category', label: `${t('Kateqoriya')}: ${t(cat.name)}` });
   if (f.minPrice !== undefined && f.maxPrice !== undefined) {
-    chips.push({ key: 'priceRange', label: `Qiymət: ${fmtAZN(f.minPrice)} – ${fmtAZN(f.maxPrice)}` });
+    chips.push({ key: 'priceRange', label: `${t('Qiymət')}: ${fmtAZN(f.minPrice)} – ${fmtAZN(f.maxPrice)}` });
   } else if (f.maxPrice !== undefined) {
-    chips.push({ key: 'maxPrice', label: `Qiymət: ${fmtAZN(f.maxPrice)}-dən aşağı` });
+    chips.push({ key: 'maxPrice', label: `${t('Qiymət')}: ${t('{p}-dən aşağı', { p: fmtAZN(f.maxPrice) })}` });
   } else if (f.minPrice !== undefined) {
-    chips.push({ key: 'minPrice', label: `Qiymət: ${fmtAZN(f.minPrice)}-dən yuxarı` });
+    chips.push({ key: 'minPrice', label: `${t('Qiymət')}: ${t('{p}-dən yuxarı', { p: fmtAZN(f.minPrice) })}` });
   }
-  if (f.city) chips.push({ key: 'city', label: `Şəhər: ${f.city}` });
-  if (f.deal) chips.push({ key: 'deal', label: `Elan növü: ${f.deal === 'rent' ? 'Kirayə' : 'Satılır'}` });
-  if (f.rooms) chips.push({ key: 'rooms', label: `Otaq sayı: ${f.rooms}` });
-  if (f.lowFuel) chips.push({ key: 'lowFuel', label: 'Yanacaq sərfiyyatı: Az' });
-  if (f.positive) chips.push({ key: 'positive', label: 'Reytinq: Müsbət' });
-  if (f.minRating) chips.push({ key: 'minRating', label: `Reytinq: ${f.minRating}★ və yuxarı` });
-  if (f.minReliability) chips.push({ key: 'minReliability', label: `Etibarlılıq: ${f.minReliability}+` });
-  if (f.cheapFirst) chips.push({ key: 'cheapFirst', label: 'Sıralama: Əvvəlcə ucuz' });
-  for (const t of f.terms) chips.push({ key: `term:${t}`, label: `Açar söz: ${TERM_LABELS.get(t) ?? t}` });
+  if (f.city) chips.push({ key: 'city', label: `${t('Şəhər')}: ${t(f.city)}` });
+  if (f.deal) chips.push({ key: 'deal', label: `${t('Elan növü')}: ${f.deal === 'rent' ? t('Kirayə') : t('Satılır')}` });
+  if (f.rooms) chips.push({ key: 'rooms', label: `${t('Otaq sayı')}: ${f.rooms}` });
+  if (f.lowFuel) chips.push({ key: 'lowFuel', label: t('Yanacaq sərfiyyatı: Az') });
+  if (f.positive) chips.push({ key: 'positive', label: t('Reytinq: Müsbət') });
+  if (f.minRating) chips.push({ key: 'minRating', label: `${t('Reytinq')}: ${t('{n}★ və yuxarı', { n: f.minRating })}` });
+  if (f.minReliability) chips.push({ key: 'minReliability', label: `${t('Etibarlılıq')}: ${f.minReliability}+` });
+  if (f.cheapFirst) chips.push({ key: 'cheapFirst', label: t('Sıralama: Əvvəlcə ucuz') });
+  for (const t of f.terms) chips.push({ key: `term:${t}`, label: `${tr('Açar söz')}: ${TERM_LABELS.get(t) ?? t}` });
   return chips;
 }
 
