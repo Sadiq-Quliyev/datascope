@@ -1,12 +1,13 @@
 import { DATA_CATEGORIES, getItem } from '../data/mockData';
 import type { DataCategoryId, PricePoint } from '../types';
+import { t } from './i18n';
 
 export type TrendRow = { month: string } & Partial<Record<DataCategoryId, number>>;
 
 const MONTHS = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avq', 'sen', 'okt', 'noy', 'dek'];
 const label = (iso: string) => {
   const [, m, d] = iso.split('-').map(Number);
-  return `${d} ${MONTHS[(m || 1) - 1]}`;
+  return `${d} ${t(MONTHS[(m || 1) - 1])}`;
 };
 
 /**

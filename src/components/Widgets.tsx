@@ -14,8 +14,9 @@ import {
   ZAxis,
 } from 'recharts';
 import type { CategoryMeta, Item, Sentiment } from '../types';
-import { fmtAZN, fmtCompact, fmtMetric, fmtPrice } from '../lib/format';
+import { fmtCompact, fmtMetric, fmtPrice } from '../lib/format';
 import { avgSentiment, matchScore } from '../lib/searchEngine';
+import { t } from '../lib/i18n';
 import { ItemArt } from './ItemArt';
 import { Stars } from './ItemCard';
 
@@ -39,12 +40,12 @@ export function EmptyNote({ children }: { children: ReactNode }) {
 /* Müqayisə cədvəli                                                    */
 /* ------------------------------------------------------------------ */
 
-export function ComparisonTable({ items, meta, title = 'Müqayisə cədvəli' }: { items: Item[]; meta: CategoryMeta | null; title?: string }) {
+export function ComparisonTable({ items, meta, title = t('Müqayisə cədvəli') }: { items: Item[]; meta: CategoryMeta | null; title?: string }) {
   const cols = items.slice(0, 3);
   if (!cols.length) {
     return (
       <Panel title={title}>
-        <EmptyNote>Müqayisə üçün nəticə kartlarında “Müqayisə et” seçin.</EmptyNote>
+        <EmptyNote>{t('Müqayisə üçün nəticə kartlarında “Müqayisə et” seçin.')}</EmptyNote>
       </Panel>
     );
   }
@@ -57,7 +58,7 @@ export function ComparisonTable({ items, meta, title = 'Müqayisə cədvəli' }:
   const mark = (best: boolean) => (best && cols.length > 1 ? 'font-semibold text-good' : 'text-slate-200');
 
   const rows: { label: string; cells: { text: string; best: boolean }[] }[] = [
-    { label: 'Qiymət', cells: cols.map((i) => ({ text: fmtPrice(i), best: i.price === minPrice })) },
+    { label: t('Qiymət'), cells: cols.map((i) => ({ text: fmtPrice(i), best: i.price === minPrice })) },
   ];
   if (meta) {
     // Xüsusiyyətlər adına görə düzülür: elanlarda fərqli sıra və ya fərqli sahələr ola bilər
@@ -67,26 +68,26 @@ export function ComparisonTable({ items, meta, title = 'Müqayisə cədvəli' }:
     }
     if (!labels.includes(meta.metricLabel) && cols.some((i) => i.metric > 0)) {
       rows.push({
-        label: meta.metricLabel,
+        label: t(meta.metricLabel),
         cells: cols.map((i) => ({ text: i.metric > 0 ? fmtMetric(i.metric, meta.metricUnit) : '—', best: i.metric > 0 && i.metric === bestMetric })),
       });
     }
   } else {
-    rows.push({ label: 'Kateqoriya', cells: cols.map((i) => ({ text: i.subtitle, best: false })) });
+    rows.push({ label: t('Kateqoriya'), cells: cols.map((i) => ({ text: i.subtitle, best: false })) });
   }
   rows.push(
-    { label: 'Reytinq', cells: cols.map((i) => ({ text: i.reviews > 0 ? `${i.rating.toFixed(1)} (${i.reviews} rəy)` : 'Rəy yoxdur', best: i.reviews > 0 && i.rating === maxRating })) },
-    { label: 'AI etibarlılıq balı', cells: cols.map((i) => ({ text: i.reliability > 0 ? `${i.reliability}/100` : '—', best: i.reliability > 0 && i.reliability === maxRel })) },
-    { label: 'AI uyğunluq balı', cells: cols.map((i) => ({ text: `${matchScore(i)}/100`, best: false })) },
+    { label: t('Reytinq'), cells: cols.map((i) => ({ text: i.reviews > 0 ? `${i.rating.toFixed(1)} (${t('{n} rəy', { n: i.reviews })})` : t('Rəy yoxdur'), best: i.reviews > 0 && i.rating === maxRating })) },
+    { label: t('AI etibarlılıq balı'), cells: cols.map((i) => ({ text: i.reliability > 0 ? `${i.reliability}/100` : '—', best: i.reliability > 0 && i.reliability === maxRel })) },
+    { label: t('AI uyğunluq balı'), cells: cols.map((i) => ({ text: `${matchScore(i)}/100`, best: false })) },
   );
 
   return (
-    <Panel title={title} hint={`${cols.length} variant`}>
+    <Panel title={title} hint={t('{n} variant', { n: cols.length })}>
       <div className="scroll-thin -mx-1 overflow-x-auto px-1">
         <table className="w-full min-w-[420px] border-separate border-spacing-0 text-left text-xs">
           <thead>
             <tr>
-              <th className="w-28 pb-3 font-normal text-slate-500">Göstərici</th>
+              <th className="w-28 pb-3 font-normal text-slate-500">{t('Göstərici')}</th>
               {cols.map((i) => (
                 <th key={i.id} className="pb-3 pl-3 align-bottom font-semibold text-white">
                   <div className="mb-2 h-12 w-20 overflow-hidden rounded-lg border border-line">
@@ -113,7 +114,7 @@ export function ComparisonTable({ items, meta, title = 'Müqayisə cədvəli' }:
           </tbody>
         </table>
       </div>
-      {cols.length > 1 && <p className="mt-3 text-[11px] text-slate-500">Yaşıl rəng həmin sətirdə ən yaxşı dəyəri göstərir.</p>}
+      {cols.length > 1 && <p className="mt-3 text-[11px] text-slate-500">{t('Yaşıl rəng həmin sətirdə ən yaxşı dəyəri göstərir.')}</p>}
     </Panel>
   );
 }
@@ -148,9 +149,9 @@ export function ScatterWidget({ items, meta, highlightId }: { items: Item[]; met
   // Kateqoriyanın göstəricisi doldurulmayıbsa, reytinqə keçirik; o da yoxdursa, qrafik çəkilmir
   const useMetric = Boolean(meta) && items.some((i) => i.metric > 0);
   const useRating = !useMetric && items.some((i) => i.rating > 0);
-  const yLabel = useMetric && meta ? meta.metricLabel : 'Reytinq';
+  const yLabel = useMetric && meta ? t(meta.metricLabel) : t('Reytinq');
   const yUnit = useMetric && meta ? meta.metricUnit : '';
-  const title = useMetric && meta ? meta.scatterTitle : 'Qiymət vs Reytinq';
+  const title = useMetric && meta ? t(meta.scatterTitle) : t('Qiymət vs Reytinq');
   const data: Point[] = items
     .filter((i) => (useMetric ? i.metric > 0 : i.rating > 0))
     .map((i) => ({
@@ -162,11 +163,11 @@ export function ScatterWidget({ items, meta, highlightId }: { items: Item[]; met
     }));
 
   return (
-    <Panel title={title} hint={useMetric && meta ? (meta.lowerIsBetter ? 'Aşağı və solda olan daha sərfəlidir' : 'Yuxarı və solda olan daha sərfəlidir') : undefined}>
+    <Panel title={title} hint={useMetric && meta ? (meta.lowerIsBetter ? t('Aşağı və solda olan daha sərfəlidir') : t('Yuxarı və solda olan daha sərfəlidir')) : undefined}>
       {!useMetric && !useRating ? (
-        <EmptyNote>Bu nəticələr üçün müqayisə göstəricisi (və ya reytinq) hələ yoxdur.</EmptyNote>
+        <EmptyNote>{t('Bu nəticələr üçün müqayisə göstəricisi (və ya reytinq) hələ yoxdur.')}</EmptyNote>
       ) : data.length < 2 ? (
-        <EmptyNote>Qrafik üçün ən azı iki nəticə lazımdır.</EmptyNote>
+        <EmptyNote>{t('Qrafik üçün ən azı iki nəticə lazımdır.')}</EmptyNote>
       ) : (
         <>
           <div className="h-60">
@@ -176,12 +177,12 @@ export function ScatterWidget({ items, meta, highlightId }: { items: Item[]; met
                 <XAxis
                   type="number"
                   dataKey="price"
-                  name="Qiymət"
+                  name={t('Qiymət')}
                   domain={['auto', 'auto']}
                   tickFormatter={(v: number) => fmtCompact(v)}
                   tick={{ fill: '#94A3B8', fontSize: 11 }}
                   stroke="#1E293B"
-                  label={{ value: 'Qiymət (AZN)', position: 'insideBottom', offset: -12, fill: '#64748B', fontSize: 11 }}
+                  label={{ value: t('Qiymət (AZN)'), position: 'insideBottom', offset: -12, fill: '#64748B', fontSize: 11 }}
                 />
                 <YAxis
                   type="number"
@@ -204,13 +205,13 @@ export function ScatterWidget({ items, meta, highlightId }: { items: Item[]; met
           </div>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-400">
             <span className="inline-flex items-center gap-1.5">
-              <i className="h-2.5 w-2.5 rounded-full bg-good" /> Ən yaxşı tövsiyə
+              <i className="h-2.5 w-2.5 rounded-full bg-good" /> {t('Ən yaxşı tövsiyə')}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <i className="h-2.5 w-2.5 rounded-full bg-sky2" /> Digər nəticələr
+              <i className="h-2.5 w-2.5 rounded-full bg-sky2" /> {t('Digər nəticələr')}
             </span>
             <span className="ml-auto">
-              Şaquli ox: {yLabel}
+              {t('Şaquli ox')}: {yLabel}
               {yUnit ? ` (${yUnit})` : ''}
             </span>
           </div>
@@ -233,15 +234,15 @@ const TONES: { key: keyof Sentiment; label: string; color: string }[] = [
 export function SentimentDonut({ items, focus }: { items: Item[]; focus?: Item | null }) {
   const sentiment = avgSentiment(items);
   const total = items.reduce((n, i) => n + i.reviews, 0);
-  const data = TONES.map((t) => ({ ...t, value: sentiment[t.key] }));
+  const data = TONES.map((x) => ({ ...x, label: t(x.label), value: sentiment[x.key] }));
   const lead = focus ?? items[0];
 
   return (
-    <Panel title="İstifadəçi rəylərinin AI təhlili" hint={total ? `${fmtCompact(total)} rəy` : undefined}>
+    <Panel title={t('İstifadəçi rəylərinin AI təhlili')} hint={total ? t('{n} rəy', { n: fmtCompact(total) }) : undefined}>
       {!items.length ? (
-        <EmptyNote>Təhlil üçün nəticə yoxdur.</EmptyNote>
+        <EmptyNote>{t('Təhlil üçün nəticə yoxdur.')}</EmptyNote>
       ) : total === 0 ? (
-        <EmptyNote>Bu elanlar üçün hələ rəy toplanmayıb.</EmptyNote>
+        <EmptyNote>{t('Bu elanlar üçün hələ rəy toplanmayıb.')}</EmptyNote>
       ) : (
         <>
           <div className="flex items-center gap-4">
@@ -258,7 +259,7 @@ export function SentimentDonut({ items, focus }: { items: Item[]; focus?: Item |
               <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
                 <div>
                   <div className="num text-xl font-bold text-white">{sentiment.positive}%</div>
-                  <div className="text-[10px] text-slate-400">müsbət</div>
+                  <div className="text-[10px] text-slate-400">{t('müsbət')}</div>
                 </div>
               </div>
             </div>
@@ -274,10 +275,10 @@ export function SentimentDonut({ items, focus }: { items: Item[]; focus?: Item |
           </div>
           {lead && lead.pros.length + lead.cons.length > 0 && (
             <div className="mt-4 grid gap-3 border-t border-line pt-4 text-xs">
-              <p className="text-slate-500">{lead.title} haqqında rəylərin xülasəsi</p>
+              <p className="text-slate-500">{t('{q} haqqında rəylərin xülasəsi', { q: lead.title })}</p>
               <div>
                 <p className="mb-1.5 inline-flex items-center gap-1.5 font-semibold text-good">
-                  <ThumbsUp size={13} /> Üstünlüklər
+                  <ThumbsUp size={13} /> {t('Üstünlüklər')}
                 </p>
                 <ul className="space-y-1 text-slate-300">
                   {lead.pros.map((p) => (
@@ -287,7 +288,7 @@ export function SentimentDonut({ items, focus }: { items: Item[]; focus?: Item |
               </div>
               <div>
                 <p className="mb-1.5 inline-flex items-center gap-1.5 font-semibold text-rose-400">
-                  <ThumbsDown size={13} /> Çatışmazlıqlar
+                  <ThumbsDown size={13} /> {t('Çatışmazlıqlar')}
                 </p>
                 <ul className="space-y-1 text-slate-300">
                   {lead.cons.map((c) => (
@@ -310,16 +311,16 @@ export function SentimentDonut({ items, focus }: { items: Item[]; focus?: Item |
 export function TopPick({ item, action }: { item: Item | null; action?: ReactNode }) {
   if (!item) {
     return (
-      <Panel title="Ən yaxşı tövsiyə">
-        <EmptyNote>Tövsiyə üçün uyğun nəticə yoxdur.</EmptyNote>
+      <Panel title={t('Ən yaxşı tövsiyə')}>
+        <EmptyNote>{t('Tövsiyə üçün uyğun nəticə yoxdur.')}</EmptyNote>
       </Panel>
     );
   }
   return (
     <section className="relative overflow-hidden rounded-2xl border border-good/40 bg-gradient-to-br from-emerald-500/10 via-panel to-panel p-4 sm:p-5">
       <header className="mb-3 flex items-center gap-2 text-sm font-semibold text-good">
-        <Trophy size={16} /> Ən yaxşı tövsiyə
-        <span className="num ml-auto rounded-full bg-good/15 px-2 py-0.5 text-[11px]">Uyğunluq {matchScore(item)}/100</span>
+        <Trophy size={16} /> {t('Ən yaxşı tövsiyə')}
+        <span className="num ml-auto rounded-full bg-good/15 px-2 py-0.5 text-[11px]">{t('Uyğunluq')} {matchScore(item)}/100</span>
       </header>
       <div className="flex gap-3">
         <div className="h-16 w-24 shrink-0 overflow-hidden rounded-xl border border-line">
@@ -327,9 +328,9 @@ export function TopPick({ item, action }: { item: Item | null; action?: ReactNod
         </div>
         <div className="min-w-0">
           <h3 className="truncate text-[15px] font-semibold text-white">{item.title}</h3>
-          <div className="num mt-0.5 text-sm font-bold text-white">{fmtAZN(item.price)}{item.priceUnit}</div>
+          <div className="num mt-0.5 text-sm font-bold text-white">{fmtPrice(item)}</div>
           <div className="mt-1 flex items-center gap-3 text-xs text-slate-400">
-            {item.reviews > 0 ? <Stars rating={item.rating} /> : <span>Hələ rəy yoxdur</span>}
+            {item.reviews > 0 ? <Stars rating={item.rating} /> : <span>{t('Hələ rəy yoxdur')}</span>}
             {item.reliability > 0 && (
               <span className="num inline-flex items-center gap-1">
                 <ShieldCheck size={13} className="text-sky2" /> {item.reliability}/100

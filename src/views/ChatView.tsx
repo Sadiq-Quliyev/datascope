@@ -7,6 +7,7 @@ import { askAI } from '../lib/aiClient';
 import { chatLang } from '../lib/chatI18n';
 import { answerQuestion, metaForItems } from '../lib/searchEngine';
 import { backendConfigured } from '../lib/supabase';
+import { getLang, t } from '../lib/i18n';
 import type { CategoryId, ChatMessage, Item } from '../types';
 
 const QUICK_STEPS = ['Sorğu təhlil olunur', 'Uyğun elanlar sıralanır'];
@@ -42,10 +43,10 @@ function when(ts: number): string {
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(now) - day(d)) / 86_400_000);
   const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  if (diff === 0) return `bu gün ${time}`;
-  if (diff === 1) return `dünən ${time}`;
+  if (diff === 0) return `${t('bu gün')} ${time}`;
+  if (diff === 1) return `${t('dünən')} ${time}`;
   // Brauzerlərin çoxunda Azərbaycan ay adları yoxdur, ona görə özümüz yazırıq
-  const month = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avq', 'sen', 'okt', 'noy', 'dek'][d.getMonth()];
+  const month = t(['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avq', 'sen', 'okt', 'noy', 'dek'][d.getMonth()]);
   return `${d.getDate()} ${month}${d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''}`;
 }
 
@@ -87,9 +88,9 @@ export function ChatView({
   const copy = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      onToast('Cavab kopyalandı');
+      onToast(t('Cavab kopyalandı'));
     } catch {
-      onToast('Kopyalamaq alınmadı');
+      onToast(t('Kopyalamaq alınmadı'));
     }
   };
 
@@ -133,7 +134,7 @@ export function ChatView({
     if (!text || thinking) return;
     onAppend({ role: 'user', text });
     setInput('');
-    const steps = deep ? DEEP_STEPS : QUICK_STEPS;
+    const steps = (deep ? DEEP_STEPS : QUICK_STEPS).map((s) => t(s));
     const delay = deep ? 650 : 400;
     const wasDeep = deep;
     setThinking({ steps, done: 0 });
@@ -143,7 +144,8 @@ export function ChatView({
     // Uyğun elanları daxili mühərrik seçir; real AI qoşulubsa, cavab mətnini o yazır.
     // Dili bilinməyən sual (məs. "Toyota Prius") əvvəlki sualın dilində cavablanır
     const prevQuestion = [...messagesRef.current].reverse().find((m) => m.role === 'user');
-    const prevLang = prevQuestion ? chatLang(prevQuestion.text) : undefined;
+    // İlk sualın dili bilinmirsə, saytın seçilmiş dili götürülür
+    const prevLang = prevQuestion ? chatLang(prevQuestion.text, getLang()) : getLang();
     const rules = answerQuestion(text, { lastItems: lastItemsRef.current, category, deep: wasDeep, prevLang });
     const candidates = rules.pool ?? rules.items;
     // Səhv yazılış düzəldilibsə, AI-yə də düzəldilmiş sual gedir
@@ -173,7 +175,7 @@ ${ai.text}` : ai.text, items: picked, sources: rules.sources, deep: wasDeep, eng
   };
 
   const meta = metaForItems(lastItems);
-  const chipsToShow = messages.length === 0 ? SUGGESTIONS : lastItems.length ? FOLLOW_UPS : SUGGESTIONS.slice(0, 2);
+  const chipsToShow = (messages.length === 0 ? SUGGESTIONS : lastItems.length ? FOLLOW_UPS : SUGGESTIONS.slice(0, 2)).map((s) => t(s));
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
@@ -185,19 +187,19 @@ ${ai.text}` : ai.text, items: picked, sources: rules.sources, deep: wasDeep, eng
             onClick={() => setHistoryOpen((v) => !v)}
             aria-expanded={historyOpen}
             aria-controls="chat-history"
-            title="Söhbət tarixçəsi"
+            title={t('Söhbət tarixçəsi')}
             className={`relative grid h-9 w-9 place-items-center rounded-xl transition ${historyOpen ? 'bg-sky2 text-[#fff]' : 'bg-sky2/15 text-sky2 hover:bg-sky2/25'}`}
           >
             <History size={18} />
-            <span className="sr-only">Söhbət tarixçəsi</span>
+            <span className="sr-only">{t('Söhbət tarixçəsi')}</span>
             {chats.length > 0 && (
               <span className="num absolute -right-1.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-[10px] font-semibold text-[#fff]">{chats.length}</span>
             )}
           </button>
           <div className="mr-auto leading-tight">
-            <h1 className="text-sm font-semibold text-white">AI Söhbət</h1>
+            <h1 className="text-sm font-semibold text-white">{t('AI Söhbət')}</h1>
             <p className="text-[11px] text-slate-400">
-              AZ, EN, RU dillərində soruşun. {signedIn ? 'Söhbət hesabınızda saxlanılır.' : 'Söhbət bu brauzerdə saxlanılır.'}
+              {t('AZ, EN, RU dillərində soruşun.')} {signedIn ? t('Söhbət hesabınızda saxlanılır.') : t('Söhbət bu brauzerdə saxlanılır.')}
             </p>
           </div>
           <button
@@ -209,33 +211,33 @@ ${ai.text}` : ai.text, items: picked, sources: rules.sources, deep: wasDeep, eng
               deep ? 'border-sky2/50 bg-sky2/10 text-sky2' : 'border-line text-slate-400'
             }`}
           >
-            <Telescope size={14} /> Dərin araşdırma
+            <Telescope size={14} /> {t('Dərin araşdırma')}
             <span className={`relative h-4 w-7 rounded-full transition ${deep ? 'bg-sky2' : 'bg-slate-600'}`}>
               <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all ${deep ? 'left-3.5' : 'left-0.5'}`} />
             </span>
           </button>
           {messages.length > 0 && !confirmClear && (
-            <button type="button" onClick={onNewChat} disabled={Boolean(thinking)} title="Bu söhbət tarixçədə qalır" className="btn-ghost !px-3 !py-1.5 text-xs">
-              <Plus size={14} /> Yeni söhbət
+            <button type="button" onClick={onNewChat} disabled={Boolean(thinking)} title={t('Bu söhbət tarixçədə qalır')} className="btn-ghost !px-3 !py-1.5 text-xs">
+              <Plus size={14} /> {t('Yeni söhbət')}
             </button>
           )}
           {messages.length > 0 &&
             (confirmClear ? (
               <span className="flex items-center gap-1.5 text-xs text-slate-300">
-                Bu söhbət silinsin?
+                {t('Bu söhbət silinsin?')}
                 <button
                   type="button"
                   className="btn-ghost !border-rose-500/50 !px-2.5 !py-1 text-xs !text-rose-300"
                   onClick={() => {
                     if (activeChat) onDeleteChat(activeChat);
                     setConfirmClear(false);
-                    onToast('Söhbət silindi');
+                    onToast(t('Söhbət silindi'));
                   }}
                 >
-                  Bəli, sil
+                  {t('Bəli, sil')}
                 </button>
                 <button type="button" className="btn-ghost !px-2.5 !py-1 text-xs" onClick={() => setConfirmClear(false)}>
-                  Xeyr
+                  {t('Xeyr')}
                 </button>
               </span>
             ) : (
@@ -243,10 +245,10 @@ ${ai.text}` : ai.text, items: picked, sources: rules.sources, deep: wasDeep, eng
                 type="button"
                 onClick={() => setConfirmClear(true)}
                 disabled={Boolean(thinking)}
-                title="Bu söhbəti tarixçədən sil"
+                title={t('Bu söhbəti tarixçədən sil')}
                 className="btn-ghost !px-3 !py-1.5 text-xs hover:!border-rose-500/50 hover:!text-rose-300"
               >
-                <Trash2 size={14} /> Sil
+                <Trash2 size={14} /> {t('Sil')}
               </button>
             ))}
         </header>
@@ -254,12 +256,12 @@ ${ai.text}` : ai.text, items: picked, sources: rules.sources, deep: wasDeep, eng
         {/* Söhbət tarixçəsi */}
         {historyOpen && (
           <>
-            <button type="button" aria-label="Tarixçəni bağla" className="absolute inset-0 z-10 bg-black/40" onClick={() => setHistoryOpen(false)} />
+            <button type="button" aria-label={t('Tarixçəni bağla')} className="absolute inset-0 z-10 bg-black/40" onClick={() => setHistoryOpen(false)} />
             <aside id="chat-history" className="auth-in absolute inset-y-0 left-0 z-20 flex w-[min(320px,90%)] flex-col border-r border-line bg-panel shadow-2xl">
               <div className="flex items-center gap-2 border-b border-line px-4 py-3">
                 <History size={16} className="text-sky2" />
-                <h2 className="mr-auto text-sm font-semibold text-white">Söhbət tarixçəsi</h2>
-                <button type="button" onClick={() => setHistoryOpen(false)} aria-label="Bağla" className="rounded-lg p-1 text-slate-400 hover:text-white">
+                <h2 className="mr-auto text-sm font-semibold text-white">{t('Söhbət tarixçəsi')}</h2>
+                <button type="button" onClick={() => setHistoryOpen(false)} aria-label={t('Bağla')} className="rounded-lg p-1 text-slate-400 hover:text-white">
                   <X size={16} />
                 </button>
               </div>
@@ -273,18 +275,18 @@ ${ai.text}` : ai.text, items: picked, sources: rules.sources, deep: wasDeep, eng
                   }}
                   className="btn-primary w-full !py-2 text-sm"
                 >
-                  <Plus size={15} /> Yeni söhbət
+                  <Plus size={15} /> {t('Yeni söhbət')}
                 </button>
               </div>
               <ul className="scroll-thin flex-1 space-y-1 overflow-y-auto p-3">
-                {chats.length === 0 && <li className="px-2 py-6 text-center text-xs text-slate-500">Hələ söhbət yoxdur. İlk sualınızı yazın, burada görünəcək.</li>}
+                {chats.length === 0 && <li className="px-2 py-6 text-center text-xs text-slate-500">{t('Hələ söhbət yoxdur. İlk sualınızı yazın, burada görünəcək.')}</li>}
                 {chats.map((c) => {
                   const active = c.id === activeChat;
                   return (
                     <li key={c.id} className="group relative">
                       {confirmDelete === c.id ? (
                         <div className="flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-slate-200">
-                          <span className="mr-auto">Silinsin?</span>
+                          <span className="mr-auto">{t('Silinsin?')}</span>
                           <button
                             type="button"
                             className="rounded-lg px-2 py-1 font-semibold text-rose-300 hover:bg-rose-500/20"
@@ -293,10 +295,10 @@ ${ai.text}` : ai.text, items: picked, sources: rules.sources, deep: wasDeep, eng
                               setConfirmDelete(null);
                             }}
                           >
-                            Sil
+                            {t('Sil')}
                           </button>
                           <button type="button" className="rounded-lg px-2 py-1 text-slate-400 hover:text-white" onClick={() => setConfirmDelete(null)}>
-                            Xeyr
+                            {t('Xeyr')}
                           </button>
                         </div>
                       ) : (
@@ -317,7 +319,7 @@ ${ai.text}` : ai.text, items: picked, sources: rules.sources, deep: wasDeep, eng
                             <span className="min-w-0">
                               <span className={`block truncate text-sm ${active ? 'font-semibold text-white' : 'text-slate-200'}`}>{c.title}</span>
                               <span className="num block text-[11px] text-slate-500">
-                                {when(c.updatedAt)} · {c.count} mesaj
+                                {when(c.updatedAt)} · {t('{n} mesaj', { n: c.count })}
                               </span>
                             </span>
                           </button>
@@ -325,7 +327,7 @@ ${ai.text}` : ai.text, items: picked, sources: rules.sources, deep: wasDeep, eng
                             type="button"
                             disabled={Boolean(thinking)}
                             onClick={() => setConfirmDelete(c.id)}
-                            aria-label={`“${c.title}” söhbətini sil`}
+                            aria-label={t('“{q}” söhbətini sil', { q: c.title })}
                             className="absolute right-2 top-2.5 rounded-lg p-1 text-slate-500 opacity-0 transition hover:text-rose-300 focus:opacity-100 group-hover:opacity-100"
                           >
                             <Trash2 size={14} />
@@ -340,25 +342,25 @@ ${ai.text}` : ai.text, items: picked, sources: rules.sources, deep: wasDeep, eng
                 <div className="border-t border-line px-3 py-2.5 text-xs">
                   {confirmDelete === 'all' ? (
                     <div className="flex items-center gap-2">
-                      <span className="mr-auto text-slate-300">Bütün söhbətlər silinsin?</span>
+                      <span className="mr-auto text-slate-300">{t('Bütün söhbətlər silinsin?')}</span>
                       <button
                         type="button"
                         className="rounded-lg px-2 py-1 font-semibold text-rose-300 hover:bg-rose-500/20"
                         onClick={() => {
                           onClearChats();
                           setConfirmDelete(null);
-                          onToast('Söhbət tarixçəsi təmizləndi');
+                          onToast(t('Söhbət tarixçəsi təmizləndi'));
                         }}
                       >
-                        Bəli
+                        {t('Bəli')}
                       </button>
                       <button type="button" className="rounded-lg px-2 py-1 text-slate-400 hover:text-white" onClick={() => setConfirmDelete(null)}>
-                        Xeyr
+                        {t('Xeyr')}
                       </button>
                     </div>
                   ) : (
                     <button type="button" disabled={Boolean(thinking)} onClick={() => setConfirmDelete('all')} className="inline-flex items-center gap-1.5 text-slate-500 hover:text-rose-300">
-                      <Trash2 size={13} /> Bütün tarixçəni sil
+                      <Trash2 size={13} /> {t('Bütün tarixçəni sil')}
                     </button>
                   )}
                 </div>
@@ -373,9 +375,9 @@ ${ai.text}` : ai.text, items: picked, sources: rules.sources, deep: wasDeep, eng
               <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-brand to-sky2 text-white">
                 <Bot size={26} />
               </div>
-              <h2 className="mt-4 text-lg font-semibold text-white">Nəyi araşdıraq?</h2>
+              <h2 className="mt-4 text-lg font-semibold text-white">{t('Nəyi araşdıraq?')}</h2>
               <p className="mt-1.5 text-sm text-slate-400">
-                Büdcəni və nə axtardığınızı yazın. Cavabla birlikdə sağ paneldə müqayisə cədvəli və qrafiklər yenilənəcək.
+                {t('Büdcəni və nə axtardığınızı yazın. Cavabla birlikdə sağ paneldə müqayisə cədvəli və qrafiklər yenilənəcək.')}
               </p>
             </div>
           )}
@@ -404,7 +406,7 @@ ${ai.text}` : ai.text, items: picked, sources: rules.sources, deep: wasDeep, eng
                           key={item.id}
                           item={item}
                           compact
-                          badge={idx === 0 ? 'Ən uyğun' : undefined}
+                          badge={idx === 0 ? t('Ən uyğun') : undefined}
                           favorite={favorites.includes(item.id)}
                           compared={compareIds.includes(item.id)}
                           compareDisabled={compareIds.length >= 3}
@@ -416,10 +418,10 @@ ${ai.text}` : ai.text, items: picked, sources: rules.sources, deep: wasDeep, eng
                   )}
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
                     <button type="button" onClick={() => copy(m.text)} className="inline-flex items-center gap-1 hover:text-white">
-                      <Copy size={12} /> Kopyala
+                      <Copy size={12} /> {t('Kopyala')}
                     </button>
                     {backendConfigured && m.engine && (
-                      <span>{m.engine === 'ai' ? 'Cavabı AI modeli yazıb, elanlar bazadan götürülüb' : 'AI əlçatan olmadı, cavabı daxili mühərrik hazırlayıb'}</span>
+                      <span>{m.engine === 'ai' ? t('Cavabı AI modeli yazıb, elanlar bazadan götürülüb') : t('AI əlçatan olmadı, cavabı daxili mühərrik hazırlayıb')}</span>
                     )}
                   </div>
                   {m.sources && (
@@ -442,7 +444,7 @@ ${ai.text}` : ai.text, items: picked, sources: rules.sources, deep: wasDeep, eng
                 <Bot size={15} />
               </span>
               <div className="rounded-2xl rounded-bl-md border border-line bg-night/60 px-4 py-3">
-                <p className="mb-2 text-xs font-semibold text-sky2">{thinking.steps.length > 2 ? 'Mənbələr təhlil olunur…' : 'Düşünürəm…'}</p>
+                <p className="mb-2 text-xs font-semibold text-sky2">{thinking.steps.length > 2 ? t('Mənbələr təhlil olunur…') : t('Düşünürəm…')}</p>
                 <ol className="space-y-1.5 text-xs">
                   {thinking.steps.map((step, i) => {
                     const state = i < thinking.done ? 'done' : i === thinking.done ? 'active' : 'todo';
@@ -478,11 +480,11 @@ ${ai.text}` : ai.text, items: picked, sources: rules.sources, deep: wasDeep, eng
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Sualınızı yazın…"
-              aria-label="Sualınız"
+              placeholder={t('Sualınızı yazın…')}
+              aria-label={t('Sualınız')}
               className="field flex-1 !rounded-2xl !py-3"
             />
-            <button type="submit" className="btn-primary !rounded-2xl !px-4" disabled={!input.trim() || Boolean(thinking)} aria-label="Göndər">
+            <button type="submit" className="btn-primary !rounded-2xl !px-4" disabled={!input.trim() || Boolean(thinking)} aria-label={t('Göndər')}>
               <Send size={17} />
             </button>
           </form>
@@ -492,12 +494,12 @@ ${ai.text}` : ai.text, items: picked, sources: rules.sources, deep: wasDeep, eng
       {/* Sinxron analitika */}
       <aside className="space-y-5">
         {lastItems.length === 0 ? (
-          <Panel title="Sinxron analitika">
-            <EmptyNote>İlk cavabdan sonra müqayisə cədvəli, qiymət qrafiki və rəylərin təhlili burada görünəcək.</EmptyNote>
+          <Panel title={t('Sinxron analitika')}>
+            <EmptyNote>{t('İlk cavabdan sonra müqayisə cədvəli, qiymət qrafiki və rəylərin təhlili burada görünəcək.')}</EmptyNote>
           </Panel>
         ) : (
           <>
-            <ComparisonTable items={lastItems} meta={meta} title="Müqayisə cədvəli: son cavab" />
+            <ComparisonTable items={lastItems} meta={meta} title={t('Müqayisə cədvəli: son cavab')} />
             <ScatterWidget items={lastItems} meta={meta} highlightId={lastItems[0]?.id} />
             <SentimentDonut items={lastItems} focus={lastItems[0]} />
           </>

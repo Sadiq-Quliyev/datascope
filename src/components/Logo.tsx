@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { t } from '../lib/i18n';
 
 export function LogoMark({ size = 40 }: { size?: number }) {
   const id = useId();
@@ -45,7 +46,7 @@ export function Logo({ compact = false }: { compact?: boolean }) {
         <div className="text-[17px] font-bold tracking-tight text-white">
           DataScope <span className="bg-gradient-to-r from-sky2 to-brand bg-clip-text text-transparent">AI</span>
         </div>
-        {!compact && <div className="mt-0.5 text-[10.5px] text-slate-400">Axtar • Analiz et • Daha yaxşı qərar ver</div>}
+        {!compact && <div className="mt-0.5 text-[10.5px] text-slate-400">{t('Axtar • Analiz et • Daha yaxşı qərar ver')}</div>}
       </div>
     </div>
   );
