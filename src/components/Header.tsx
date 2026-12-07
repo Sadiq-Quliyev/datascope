@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { CATEGORIES, COUNTRIES, ITEMS } from '../data/mockData';
 import { LANGS, t } from '../lib/i18n';
+import { runSearch } from '../lib/searchEngine';
 import type { Lang } from '../lib/i18n';
 import type { CategoryId, Filters } from '../types';
 
@@ -80,6 +81,13 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
   // Elanlarda rast gəlinən şəhərlər (süzgəc paneli üçün)
   const itemCities = filtersOpen ? [...new Set(ITEMS.map((i) => i.city).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'az')) : [];
   if (filters.city && filtersOpen && !itemCities.includes(filters.city)) itemCities.unshift(filters.city);
+
+  // Süzgəc seçimlərinin yanında neçə elan qalacağı göstərilir; 0 olan seçim deaktiv olur
+  const countWith = (patch: Partial<Filters>) => (filtersOpen ? runSearch({ ...filters, ...patch }).length : 0);
+  const hasRating = filtersOpen && ITEMS.some((i) => i.rating > 0);
+  const hasReliability = filtersOpen && ITEMS.some((i) => i.reliability > 0);
+  const ratingOptions = [3, 4, 4.5].map((n) => ({ n, count: countWith({ minRating: n }) }));
+  const reliabilityOptions = [60, 70, 80, 90].map((n) => ({ n, count: countWith({ minReliability: n }) }));
 
   const activeCount = [
     filters.category,
@@ -345,22 +353,37 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
 
             <label className="grid gap-1 text-slate-400">
               {t('Reytinq')}
-              <select value={filters.minRating ?? ''} onChange={(e) => onApplyFilters({ minRating: e.target.value ? Number(e.target.value) : undefined })} className="field !py-1.5">
-                <option value="">{t('İstənilən')}</option>
-                <option value="3">{t('{n}★ və yuxarı', { n: 3 })}</option>
-                <option value="4">{t('{n}★ və yuxarı', { n: 4 })}</option>
-                <option value="4.5">{t('{n}★ və yuxarı', { n: 4.5 })}</option>
+              <select
+                value={filters.minRating ?? ''}
+                disabled={!hasRating && !filters.minRating}
+                title={hasRating ? undefined : t('Elanlarda hələ bu məlumat yoxdur')}
+                onChange={(e) => onApplyFilters({ minRating: e.target.value ? Number(e.target.value) : undefined })}
+                className="field !py-1.5 disabled:opacity-50"
+              >
+                <option value="">{hasRating ? t('İstənilən') : t('Məlumat yoxdur')}</option>
+                {ratingOptions.map(({ n, count }) => (
+                  <option key={n} value={n} disabled={count === 0 && filters.minRating !== n}>
+                    {t('{n}★ və yuxarı', { n })} ({count})
+                  </option>
+                ))}
               </select>
             </label>
 
             <label className="grid gap-1 text-slate-400">
               {t('AI etibarlılıq')}
-              <select value={filters.minReliability ?? ''} onChange={(e) => onApplyFilters({ minReliability: e.target.value ? Number(e.target.value) : undefined })} className="field !py-1.5">
-                <option value="">{t('İstənilən')}</option>
-                <option value="60">60+</option>
-                <option value="70">70+</option>
-                <option value="80">80+</option>
-                <option value="90">90+</option>
+              <select
+                value={filters.minReliability ?? ''}
+                disabled={!hasReliability && !filters.minReliability}
+                title={hasReliability ? undefined : t('Elanlarda hələ bu məlumat yoxdur')}
+                onChange={(e) => onApplyFilters({ minReliability: e.target.value ? Number(e.target.value) : undefined })}
+                className="field !py-1.5 disabled:opacity-50"
+              >
+                <option value="">{hasReliability ? t('İstənilən') : t('Məlumat yoxdur')}</option>
+                {reliabilityOptions.map(({ n, count }) => (
+                  <option key={n} value={n} disabled={count === 0 && filters.minReliability !== n}>
+                    {n}+ ({count})
+                  </option>
+                ))}
               </select>
             </label>
 
