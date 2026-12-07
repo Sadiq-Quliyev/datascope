@@ -1,4 +1,4 @@
-import { BellRing, Check, ExternalLink, Heart, Loader2, MapPin, Scale, ShieldCheck, Star, ThumbsDown, ThumbsUp, Trash2, X } from 'lucide-react';
+import { BellRing, Check, ExternalLink, Heart, Loader2, MapPin, Phone, Scale, ShieldCheck, Star, ThumbsDown, ThumbsUp, Trash2, UserRound, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { getCategory } from '../data/mockData';
@@ -190,6 +190,19 @@ export function ItemDetail(p: Props) {
                 {item.sourceUrl && (
                   <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sky2 hover:underline">
                     <ExternalLink size={12} /> {t('Mənbə')}: {hostOf(item.sourceUrl)}
+                  </a>
+                )}
+                {item.ownerId && (
+                  <span className="inline-flex items-center gap-1 text-slate-300">
+                    <UserRound size={12} /> İstifadəçi elanı
+                  </span>
+                )}
+                {item.contact && (
+                  <a
+                    href={/^[+\d\s()-]{5,}$/.test(item.contact) ? `tel:${item.contact.replace(/[^\d+]/g, '')}` : /@/.test(item.contact) ? `mailto:${item.contact}` : undefined}
+                    className="inline-flex items-center gap-1 text-sky2 hover:underline"
+                  >
+                    <Phone size={12} /> Əlaqə: {item.contact}
                   </a>
                 )}
               </div>

@@ -1,4 +1,4 @@
-import { Bell, ChevronDown, Globe, Languages, LogIn, LogOut, MapPin, Menu, Mic, Search, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import { Bell, ChevronDown, Globe, Languages, LogIn, LogOut, MapPin, Megaphone, Menu, Mic, Search, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { CATEGORIES, COUNTRIES, ITEMS } from '../data/mockData';
@@ -17,6 +17,7 @@ interface Props {
   notifications: { id: string; text: string }[];
   onOpenNotification: (id: string) => void;
   onAdmin: () => void;
+  onPostListing: () => void;
   onSignIn: () => void;
   onSignOut: () => void;
   onMenu: () => void;
@@ -55,7 +56,7 @@ function Select({ icon, value, options, onChange, label, display = t }: { icon: 
   );
 }
 
-export function Header({ query, country, city, filters, userEmail, isAdmin, notifications, onOpenNotification, onAdmin, onSignIn, onSignOut, onMenu, onCountry, onCity, onLang, lang, onSearch, onApplyFilters, onToast }: Props) {
+export function Header({ query, country, city, filters, userEmail, isAdmin, notifications, onOpenNotification, onAdmin, onPostListing, onSignIn, onSignOut, onMenu, onCountry, onCity, onLang, lang, onSearch, onApplyFilters, onToast }: Props) {
   const [text, setText] = useState(query);
   const [listening, setListening] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -216,6 +217,9 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
             </div>
           )}
         </div>
+        <button type="button" onClick={onPostListing} className="btn-primary !px-2.5 sm:!px-3" title={t('Öz elanınızı yerləşdirin')}>
+          <Megaphone size={16} /> <span className="hidden md:inline">{t('Elan yerləşdir')}</span>
+        </button>
         {userEmail ? (
           <div className="relative">
             <button
@@ -233,6 +237,16 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
             {userOpen && (
               <div className="card absolute right-0 top-12 z-30 w-60 animate-rise p-3 shadow-2xl">
                 <p className="truncate px-1 text-xs text-slate-400">{userEmail}</p>
+                <button
+                  type="button"
+                  className="btn-ghost mt-2 w-full justify-start"
+                  onClick={() => {
+                    setUserOpen(false);
+                    onPostListing();
+                  }}
+                >
+                  <Megaphone size={15} className="text-sky2" /> {t('Mənim elanlarım')}
+                </button>
                 {isAdmin && (
                   <button
                     type="button"

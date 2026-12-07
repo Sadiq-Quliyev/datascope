@@ -1,6 +1,6 @@
 import { DATA_CATEGORIES } from '../data/mockData';
 import { itemToRow } from './listingRow';
-import type { DataCategoryId, Item, PriceAlert, PricePoint, Review, Sentiment, Spec } from '../types';
+import type { DataCategoryId, Item, ListingStatus, PriceAlert, PricePoint, Review, Sentiment, Spec } from '../types';
 import { supabase } from './supabase';
 
 type Row = Record<string, unknown>;
@@ -59,6 +59,9 @@ export function rowToItem(row: Row): Item | null {
     rooms: rooms > 0 ? rooms : undefined,
     sourceUrl: /^https?:\/\//i.test(str(row.source_url)) ? str(row.source_url) : undefined,
     image: /^https?:\/\//i.test(str(row.image_url)) ? str(row.image_url) : undefined,
+    contact: str(row.contact) || undefined,
+    status: row.status === 'pending' || row.status === 'rejected' || row.status === 'approved' ? row.status : undefined,
+    ownerId: str(row.owner_id) || undefined,
   };
 }
 
@@ -66,7 +69,10 @@ export async function fetchListings(): Promise<Item[]> {
   if (!supabase) return [];
   const { data, error } = await supabase.from('listings').select('*').limit(5000);
   if (error) throw new Error(error.message);
-  return ((data ?? []) as Row[]).map(rowToItem).filter((i): i is Item => i !== null);
+  // Saytda yalnız təsdiqlənmiş elanlar göstərilir (sahib və admin gözləyənləri də ala bilər)
+  return ((data ?? []) as Row[])
+    .map(rowToItem)
+    .filter((i): i is Item => i !== null && (i.status === undefined || i.status === 'approved'));
 }
 
 export async function fetchFavorites(userId: string): Promise<string[]> {
@@ -123,6 +129,9 @@ function friendly(message: string): string {
     return 'Baza yenilənməyib: supabase/upgrade-v4.sql faylını SQL Editor-da işə salın.';
   if (/image_url/i.test(message) && /Could not find|does not exist|column/i.test(message))
     return 'Baza yenilənməyib: şəkillər üçün supabase/upgrade-v7.sql faylını SQL Editor-da işə salın.';
+  if (/admin_set_listing_status|(owner_id|status|contact).*(Could not find|does not exist)|(Could not find|column).*(owner_id|status|contact)/i.test(message))
+    return 'Baza yenilənməyib: istifadəçi elanları üçün supabase/upgrade-v9.sql faylını SQL Editor-da işə salın.';
+  if (/Yoxlamada gözləyən elanlarınız çoxdur/.test(message)) return message.replace(/^.*?(Yoxlamada)/, '$1');
   if (/relation .* does not exist|Could not find the table/i.test(message)) return 'Baza yenilənməyib: supabase/upgrade-v2.sql faylını SQL Editor-da işə salın.';
   return message;
 }
@@ -147,18 +156,27 @@ async function shrinkImage(file: File): Promise<Blob> {
   }
 }
 
-/** Admin şəkli Supabase Storage-ə yükləyir və açıq linkini qaytarır. */
-export async function uploadListingImage(file: File): Promise<string> {
+/**
+ * Şəkli Supabase Storage-ə yükləyir və açıq linkini qaytarır.
+ * userId verilsə, istifadəçinin öz qovluğuna (user/<id>/...) yüklənir: adi istifadəçilər üçün.
+ */
+export async function uploadListingImage(file: File, userId?: string): Promise<string> {
   if (!supabase) throw new Error('Baza qoşulmayıb');
   if (!file.type.startsWith('image/')) throw new Error('Yalnız şəkil faylı seçin (JPG, PNG, WEBP).');
   if (file.size > 10 * 1024 * 1024) throw new Error('Şəkil 10 MB-dan böyük olmamalıdır.');
   const body = await shrinkImage(file);
   const ext = body.type === 'image/jpeg' ? 'jpg' : (file.name.split('.').pop() ?? 'img').toLowerCase().replace(/[^a-z0-9]/g, '') || 'img';
-  const path = `${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID()}.${ext}`;
+  const name = `${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID()}.${ext}`;
+  const path = userId ? `user/${userId}/${name}` : name;
   const { error } = await supabase.storage.from(IMAGE_BUCKET).upload(path, body, { contentType: body.type || file.type, cacheControl: '31536000', upsert: false });
   if (error) {
     if (/bucket not found/i.test(error.message)) throw new Error('Şəkil yeri hələ yaradılmayıb: supabase/upgrade-v7.sql faylını SQL Editor-da işə salın.');
-    if (/row-level security|unauthorized|not allowed|403/i.test(error.message)) throw new Error('Şəkil yükləmək üçün admin kimi daxil olub 2FA kodunu təsdiqləyin.');
+    if (/row-level security|unauthorized|not allowed|403/i.test(error.message))
+      throw new Error(
+        userId
+          ? 'Şəkil yüklənmədi: supabase/upgrade-v9.sql işə salınmayıb və ya hesabınız bloklanıb. Şəkil linki yapışdıra bilərsiniz.'
+          : 'Şəkil yükləmək üçün admin kimi daxil olub 2FA kodunu təsdiqləyin.',
+      );
     throw new Error(`Şəkil yüklənmədi: ${error.message}`);
   }
   return supabase.storage.from(IMAGE_BUCKET).getPublicUrl(path).data.publicUrl;
@@ -170,6 +188,45 @@ export async function saveListing(item: Item, isNew: boolean): Promise<void> {
   const { error } = isNew
     ? await supabase.from('listings').insert({ ...row, source: 'admin' })
     : await supabase.from('listings').update(row).eq('id', item.id);
+  if (error) throw new Error(friendly(error.message));
+}
+
+/* ------------------------------------------------------------------ */
+/* İstifadəçi elanları (upgrade-v9.sql)                                */
+/* ------------------------------------------------------------------ */
+
+/** Daxil olmuş istifadəçi elan yerləşdirir; elan admin yoxlayana qədər "pending" qalır. */
+export async function submitListing(item: Item, userId: string): Promise<void> {
+  if (!supabase) throw new Error('Baza qoşulmayıb');
+  const row = { ...itemToRow(item), source: 'user', owner_id: userId, status: 'pending' };
+  const { error } = await supabase.from('listings').insert(row);
+  if (error)
+    throw new Error(
+      /row-level security/i.test(error.message)
+        ? 'Elan yerləşdirmək alınmadı: supabase/upgrade-v9.sql işə salınmayıb və ya hesabınız bloklanıb.'
+        : friendly(error.message),
+    );
+}
+
+/** İstifadəçinin öz elanları (bütün statuslarla), yenidən köhnəyə. */
+export async function fetchMyListings(userId: string): Promise<Item[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.from('listings').select('*').eq('owner_id', userId).order('created_at', { ascending: false }).limit(200);
+  if (error) throw new Error(friendly(error.message));
+  return ((data ?? []) as Row[]).map(rowToItem).filter((i): i is Item => i !== null);
+}
+
+/** Admin üçün: yoxlama gözləyən istifadəçi elanları, köhnədən yeniyə. */
+export async function fetchPendingListings(): Promise<Item[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.from('listings').select('*').eq('status', 'pending').order('created_at', { ascending: true }).limit(500);
+  if (error) throw new Error(friendly(error.message));
+  return ((data ?? []) as Row[]).map(rowToItem).filter((i): i is Item => i !== null);
+}
+
+export async function setListingStatus(id: string, status: ListingStatus): Promise<void> {
+  if (!supabase) throw new Error('Baza qoşulmayıb');
+  const { error } = await supabase.rpc('admin_set_listing_status', { target: id, new_status: status });
   if (error) throw new Error(friendly(error.message));
 }
 

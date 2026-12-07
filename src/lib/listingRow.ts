@@ -28,6 +28,8 @@ export function itemToRow(item: Item): Record<string, unknown> {
     source_url: item.sourceUrl ?? null,
     // Şəkil sütunu upgrade-v7.sql ilə gəlir: şəkil verilməyibsə, köhnə bazada da saxlamaq işləsin
     ...(item.image !== undefined ? { image_url: item.image || null } : {}),
+    // Əlaqə sütunu upgrade-v9.sql ilə gəlir: yalnız verilibsə göndərilir
+    ...(item.contact !== undefined ? { contact: item.contact || null } : {}),
     updated_at: new Date().toISOString(),
   };
 }
