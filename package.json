@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "import": "node --env-file=.env.import scripts/import-listings.mjs",
     "scrape": "node scripts/scrape-listings.mjs",
-    "sync": "tsx scripts/sync-listings.ts"
+    "sync": "tsx scripts/sync-listings.ts",
+    "sync:local": "tsx --env-file=.env.import scripts/sync-listings.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.4",

@@ -4,11 +4,10 @@
 #   SUPABASE_SERVICE_ROLE_KEY  Supabase → Project Settings → API → service_role (gizli açar)
 name: Elanları sinxronlaşdır
 
+# Avtomatik cədvəl söndürülüb: elan saytları GitHub serverlərini bloklayır (HTTP 403).
+# Sinxronizasiya indi sahibin kompüterindən işləyir: scripts/sync-local.ps1 (Task Scheduler).
+# Burada yalnız əl ilə işə salmaq qalır (Actions → "Run workflow").
 on:
-  schedule:
-    # Hər 6 saatdan bir (UTC 00, 06, 12, 18 = Bakı vaxtı ilə 04, 10, 16, 22)
-    - cron: '0 */6 * * *'
-  # Actions bölməsindən "Run workflow" ilə əl ilə də işə salmaq olar
   workflow_dispatch:
 
 concurrency:

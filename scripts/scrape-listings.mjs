@@ -411,3 +411,44 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   await writeFile(out, toCsv(rows), 'utf8');
   console.log(`\n${rows.length} elan → ${out}`);
 }
+
+/* ------------------------------------------------------------------ */
+/* Köhnə elanın hələ satışda olub-olmadığını yoxlamaq                  */
+/* ------------------------------------------------------------------ */
+
+// Elan səhifəsində "silinib / aktiv deyil" yazısı (sayt 404 qaytarmayıb boş səhifə göstərəndə)
+// turbo.az (yoxlanılıb): satışdan çıxan elanda 200 qaytarır, səhifədə "status-message--expired" bloku və
+// "Satışdan çıxarılıb" yazısı olur. tap.az və bina.az eyni şirkətindir, güman ki, eyni nişanı işlədir.
+const GONE_TEXT = [
+  /status-message--expired/,
+  /Satışdan çıxarılıb/,
+  /elan (silinib|silinmişdir|deaktiv|aktiv deyil|tapılmadı|bitib)/i,
+  /bu elan (artıq )?(satılıb|silinib|aktiv deyil|mövcud deyil)/i,
+  /объявление (удалено|снято|неактивно|не найдено)/i,
+  /tədbir (bitib|başa çatıb)|satış (bitib|dayandırılıb)/i,
+];
+
+/**
+ * Elanın öz səhifəsini açır: 'gone' (silinib/satılıb), 'alive' (hələ var) və ya 'unknown'
+ * (sayt cavab vermədi, blokladı və s. — belə elanlara toxunulmur).
+ */
+export async function checkListing(url) {
+  await sleep(DELAY_MS);
+  let res;
+  try {
+    res = await fetch(url, { redirect: 'manual', headers: { 'User-Agent': UA, 'Accept-Language': 'az,en;q=0.8' } });
+  } catch {
+    return 'unknown';
+  }
+  if (res.status === 404 || res.status === 410) return 'gone';
+  if (res.status >= 300 && res.status < 400) {
+    // Elan silinəndə sayt adətən ümumi siyahıya yönləndirir; yeni ünvanda elanın nömrəsi qalmırsa, elan yoxdur
+    const to = res.headers.get('location') ?? '';
+    const id = url.match(/(\d{4,})/)?.[1];
+    if (to && id && !to.includes(id)) return 'gone';
+    return 'unknown';
+  }
+  if (!res.ok) return 'unknown';
+  const html = await res.text();
+  return GONE_TEXT.some((re) => re.test(html)) ? 'gone' : 'alive';
+}
