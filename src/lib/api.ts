@@ -108,13 +108,11 @@ export async function fetchIsAdmin(): Promise<boolean> {
  * member: istifadəçi admin siyahısındadır; verified: bu sessiyada 2FA kodu təsdiqlənib (aal2).
  * upgrade-v6.sql işə salınmayıbsa, köhnə is_admin() ilə yoxlanır.
  */
-export async function fetchAdminStatus(): Promise<{ member: boolean; verified: boolean }> {
-  if (!supabase) return { member: false, verified: false };
+/** İstifadəçi admin siyahısındadırmı (ikinci addım doğrulaması upgrade-v10.sql ilə ləğv olunub). */
+export async function fetchAdminStatus(): Promise<{ member: boolean }> {
+  if (!supabase) return { member: false };
   const m = await supabase.rpc('is_admin_member');
-  const member = m.error ? await fetchIsAdmin() : m.data === true;
-  if (!member) return { member: false, verified: false };
-  const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-  return { member, verified: data?.currentLevel === 'aal2' };
+  return { member: m.error ? await fetchIsAdmin() : m.data === true };
 }
 
 export { itemToRow };

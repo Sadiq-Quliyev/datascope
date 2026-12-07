@@ -42,9 +42,10 @@ datascope-ai/
 ├─ supabase/upgrade-v3.sql        # bütün kateqoriyalarda elan saxlamaq
 ├─ supabase/upgrade-v4.sql        # admin paneli: statistika, istifadəçilər, toplu qiymət dəyişikliyi
 ├─ supabase/upgrade-v5.sql        # istifadəçini bloklamaq
-├─ supabase/upgrade-v6.sql        # adminlər üçün iki addımlı doğrulama (2FA)
+├─ supabase/upgrade-v6.sql        # adminlər üçün iki addımlı doğrulama (2FA; v10 ilə ləğv olunub)
 ├─ supabase/upgrade-v7.sql        # elan şəkilləri
 ├─ supabase/upgrade-v8.sql        # AI söhbət tarixçəsi (ayrı söhbətlər)
+├─ supabase/upgrade-v10.sql       # admin 2FA-nın ləğvi (v6-nı geri qaytarır)
 ├─ scripts/sync-listings.ts       # elanları mənbə saytlarla avtomatik sinxronlaşdırır
 ├─ .github/workflows/             # sinxronizasiyanı hər 6 saatdan bir işə salır
 ├─ supabase/functions/ai-chat/    # Gemini-yə müraciət edən Edge Function
@@ -257,17 +258,9 @@ Sonra **Actions → Elanları sinxronlaşdır → Run workflow** ilə dərhal yo
 
 AI söhbətdə başlıqdakı saat ikonu keçmiş söhbətlərin siyahısını açır: söhbətə qayıtmaq, silmək və ya yeni söhbət başlamaq olar. Hesaba daxil olmuş istifadəçinin söhbətləri bazada saxlanılır. Bunun üçün `upgrade-v7.sql`-dən sonra `supabase/upgrade-v8.sql` faylını işə salın. Bu edilməsə, bütün mesajlar səhifə yenilənəndə bir söhbət kimi görünür. Qonaqların söhbətləri brauzerdə saxlanılır.
 
-### Admin üçün iki addımlı doğrulama (2FA)
+### Admin üçün iki addımlı doğrulama (2FA) — ləğv olunub
 
-Admin şifrə ilə daxil olandan sonra telefonundakı autentifikator tətbiqindən (Google Authenticator, Microsoft Authenticator və s.) 6 rəqəmli kodu da yazmalıdır. İlk girişdə sayt QR kod göstərir: onu tətbiqlə skan edib kodu yazın. Sonrakı girişlərdə yalnız kod soruşulur. Kod yazılmayana qədər admin paneli bağlı qalır.
-
-Server tərəfində də tətbiq olunması üçün `upgrade-v5.sql`-dən sonra `supabase/upgrade-v6.sql` faylını işə salın: bundan sonra elan, rəy və istifadəçi əməliyyatları yalnız kodla təsdiqlənmiş sessiyada işləyir, şifrə oğurlansa belə. Supabase → **Authentication → Multi-Factor**-da TOTP aktiv olmalıdır (standart olaraq aktivdir).
-
-Telefonu itirmisinizsə, SQL Editor-da 2FA-nı sıfırlayın, növbəti girişdə QR kod yenidən göstəriləcək:
-
-```sql
-delete from auth.mfa_factors where user_id = (select id from auth.users where email = 'admin@example.com');
-```
+Admin paneli yalnız şifrə ilə açılır: admin siyahısında olan istifadəçi daxil olan kimi admin hüquqları işləyir. Əvvəllər `upgrade-v6.sql` əlavə olaraq autentifikator kodu tələb edirdi. Onu işə salmısınızsa, ləğv etmək üçün `supabase/upgrade-v10.sql` faylını SQL Editor-da işə salın.
 
 ## Qeydlər
 
