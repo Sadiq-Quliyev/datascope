@@ -266,6 +266,7 @@ export function SettingsModal(p: Props) {
               <label className="grid gap-1 text-xs text-slate-400">
                 {t('Şəhər')}
                 <select value={s.city} onChange={(e) => onChange({ city: e.target.value })} className="field">
+                  <option value="">{t('Hamısı')}</option>
                   {cities.map((c) => (
                     <option key={c} value={c}>{t(c)}</option>
                   ))}

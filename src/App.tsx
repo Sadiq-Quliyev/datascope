@@ -364,7 +364,7 @@ export default function App() {
       return next;
     });
     if (patch.country) setCountry(patch.country);
-    if (patch.city) setCity(patch.city);
+    if (patch.city !== undefined) setCity(patch.city);
     if (patch.saveHistory === false) setRecent([]);
   };
 
@@ -402,8 +402,9 @@ export default function App() {
   const changeCity = (name: string) => {
     setCity(name);
     updateSettings({ city: name });
-    setFilters((f) => ({ ...f, city: name }));
-    showToast(`${t('Şəhər süzgəci')}: ${t(name)}`);
+    // Boş dəyər: "Hamısı" — şəhər süzgəci götürülür
+    setFilters((f) => ({ ...f, city: name || undefined }));
+    showToast(`${t('Şəhər süzgəci')}: ${name ? t(name) : t('Hamısı')}`);
   };
 
   const toggleFavorite = (id: string) => {

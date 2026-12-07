@@ -12,6 +12,7 @@ export interface Settings {
   /** Saytın dili: az, en, ru */
   lang: Lang;
   country: string;
+  /** Boş: bütün şəhərlər */
   city: string;
   /** Elanın mənbəsi varsa (turbo.az və s.), kartdakı şəkil və başlıq birbaşa həmin saytı açsın */
   openSource: boolean;
@@ -45,7 +46,7 @@ export function loadSettings(): Settings {
     // Köhnəlmiş və ya səhv şəhər/ölkə saxlanıbsa, standarta qayıdırıq
     const country = COUNTRIES.find((c) => c.name === merged.country);
     if (!country) return { ...merged, country: DEFAULT_SETTINGS.country, city: DEFAULT_SETTINGS.city };
-    if (!country.cities.includes(merged.city)) merged.city = country.cities[0];
+    if (merged.city && !country.cities.includes(merged.city)) merged.city = country.cities[0];
     return merged;
   } catch {
     return DEFAULT_SETTINGS;
