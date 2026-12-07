@@ -104,8 +104,11 @@ function fromDraft(d: Draft, existing: Item | null, isNew: boolean): Item {
   };
 }
 
-/** Şəkil: fayl seçmək / sürüşdürüb atmaq (Supabase Storage-ə yüklənir) və ya link yapışdırmaq. */
-function ImageField({ value, onChange }: { value: string; onChange: (url: string) => void }) {
+/**
+ * Şəkil: fayl seçmək / sürüşdürüb atmaq (Supabase Storage-ə yüklənir) və ya link yapışdırmaq.
+ * userId verilsə, şəkil istifadəçinin öz qovluğuna yüklənir (adi istifadəçinin elan formu).
+ */
+export function ImageField({ value, onChange, userId }: { value: string; onChange: (url: string) => void; userId?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [over, setOver] = useState(false);
@@ -117,7 +120,7 @@ function ImageField({ value, onChange }: { value: string; onChange: (url: string
     setBusy(true);
     setError(null);
     try {
-      onChange(await uploadListingImage(file));
+      onChange(await uploadListingImage(file, userId));
       setBroken(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Şəkil yüklənmədi.');
@@ -202,7 +205,7 @@ function ImageField({ value, onChange }: { value: string; onChange: (url: string
   );
 }
 
-function Field({ label, hint, children, wide }: { label: string; hint?: string; children: ReactNode; wide?: boolean }) {
+export function Field({ label, hint, children, wide }: { label: string; hint?: string; children: ReactNode; wide?: boolean }) {
   return (
     <label className={`grid gap-1.5 text-xs text-slate-400 ${wide ? 'sm:col-span-2' : ''}`}>
       <span>

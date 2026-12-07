@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthModal } from './components/AuthModal';
+import { SubmitListingModal } from './components/SubmitListingModal';
 import type { AuthMode } from './components/AuthModal';
 import { Header } from './components/Header';
 import { ItemDetail } from './components/ItemDetail';
@@ -151,6 +152,7 @@ export default function App() {
   const [adminVerified, setAdminVerified] = useState(false);
   const [mfaOpen, setMfaOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
+  const [postOpen, setPostOpen] = useState(false);
   const [authMode, setAuthMode] = useState<AuthMode>('signin');
   /** Canlı baza ilə əlaqə quruldu (cədvəl boş olsa belə). */
   const [live, setLive] = useState(false);
@@ -511,6 +513,13 @@ export default function App() {
             notifications={notifications}
             onOpenNotification={setOpenId}
             onAdmin={() => navigate('admin')}
+            onPostListing={() => {
+              if (!live) showToast('Elan yerləşdirmək yalnız canlı baza qoşulanda mümkündür');
+              else if (!user) {
+                showToast('Elan yerləşdirmək üçün əvvəlcə daxil olun');
+                setAuthOpen(true);
+              } else setPostOpen(true);
+            }}
             onSignIn={() => setAuthOpen(true)}
             onSignOut={signOut}
             onMenu={() => setSidebarOpen(true)}
@@ -691,6 +700,9 @@ export default function App() {
             onSignOut={signOut}
             onToast={showToast}
           />
+        )}
+        {postOpen && user && (
+          <SubmitListingModal user={user} onClose={() => setPostOpen(false)} onToast={showToast} onChanged={refreshListings} />
         )}
         {authOpen && (
           <AuthModal

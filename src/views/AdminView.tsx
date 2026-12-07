@@ -1,11 +1,12 @@
-import { BarChart3, CalendarCheck, FileSpreadsheet, List, Loader2, MessageSquare, Plus, ShieldAlert, Users } from 'lucide-react';
-import { useState } from 'react';
+import { BarChart3, CalendarCheck, FileSpreadsheet, Inbox, List, Loader2, MessageSquare, Plus, ShieldAlert, Users } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { ImportDialog } from '../components/ImportDialog';
-import { snapshotPrices } from '../lib/api';
+import { fetchPendingListings, snapshotPrices } from '../lib/api';
 import type { Review } from '../types';
 import { ListingForm } from './admin/ListingForm';
 import { ListingsTab } from './admin/ListingsTab';
 import { OverviewTab } from './admin/OverviewTab';
+import { PendingTab } from './admin/PendingTab';
 import { ReviewsTab } from './admin/ReviewsTab';
 import { UsersTab } from './admin/UsersTab';
 
@@ -22,10 +23,11 @@ interface Props {
   onToast: (text: string) => void;
 }
 
-type Tab = 'overview' | 'listings' | 'reviews' | 'users';
+type Tab = 'overview' | 'pending' | 'listings' | 'reviews' | 'users';
 
 const TABS: { id: Tab; label: string; icon: typeof List }[] = [
   { id: 'overview', label: 'Ümumi baxış', icon: BarChart3 },
+  { id: 'pending', label: 'Yoxlamada', icon: Inbox },
   { id: 'listings', label: 'Elanlar', icon: List },
   { id: 'reviews', label: 'Rəylər', icon: MessageSquare },
   { id: 'users', label: 'İstifadəçilər', icon: Users },
@@ -36,6 +38,15 @@ export function AdminView({ isAdmin, live, dbEmpty, signedIn, reviews, dataVersi
   const [creating, setCreating] = useState(false);
   const [snapBusy, setSnapBusy] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [pendingCount, setPendingCount] = useState(0);
+
+  // Gözləyən istifadəçi elanlarının sayı (tab yanında göstərilir)
+  useEffect(() => {
+    if (!isAdmin) return;
+    fetchPendingListings()
+      .then((list) => setPendingCount(list.length))
+      .catch(() => setPendingCount(0));
+  }, [isAdmin, dataVersion]);
 
   if (!isAdmin) {
     return (
@@ -111,11 +122,13 @@ export function AdminView({ isAdmin, live, dbEmpty, signedIn, reviews, dataVersi
             <Icon size={15} />
             {label}
             {id === 'reviews' && reviews.length > 0 && <span className="num text-xs text-slate-500">{reviews.length}</span>}
+            {id === 'pending' && pendingCount > 0 && <span className="num rounded-full bg-amber-300/20 px-1.5 text-xs text-amber-200">{pendingCount}</span>}
           </button>
         ))}
       </nav>
 
       {tab === 'overview' && <OverviewTab reviews={reviews} dataVersion={dataVersion} />}
+      {tab === 'pending' && <PendingTab onChanged={onChanged} onCount={setPendingCount} onToast={onToast} />}
       {tab === 'listings' && <ListingsTab dbEmpty={dbEmpty} dataVersion={dataVersion} onChanged={onChanged} onToast={onToast} />}
       {tab === 'reviews' && <ReviewsTab reviews={reviews} onReviewDeleted={onReviewDeleted} onToast={onToast} />}
       {tab === 'users' && (

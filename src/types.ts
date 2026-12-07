@@ -65,7 +65,15 @@ export interface Item {
   sourceUrl?: string;
   /** Elanın şəkli (https linki); yoxdursa, kateqoriya illüstrasiyası göstərilir */
   image?: string;
+  /** İstifadəçi elanında satıcının əlaqə məlumatı (telefon və s.) */
+  contact?: string;
+  /** İstifadəçi elanının vəziyyəti: yoxlamada / təsdiqlənib / rədd edilib */
+  status?: ListingStatus;
+  /** Elanı yerləşdirən istifadəçinin id-si (istifadəçi elanlarında) */
+  ownerId?: string;
 }
+
+export type ListingStatus = 'pending' | 'approved' | 'rejected';
 
 export interface CategoryMeta {
   id: CategoryId;
