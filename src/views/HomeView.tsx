@@ -1,4 +1,4 @@
-import { ArrowUpRight, Bot, Clock, Eye, MapPin, Search, ShieldCheck, Tags, Trash2, TrendingUp, MessageSquareQuote } from 'lucide-react';
+import { ArrowUpRight, Bot, Car, Clock, Eye, MapPin, Search, Tags, Trash2, TrendingUp, MessageSquareQuote } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Cityscape } from '../components/Cityscape';
@@ -162,8 +162,8 @@ export function HomeView({ city, recent, onSearch, onCategory, onNavigate, onQui
 
         <Panel title={t('Sürətli analiz')}>
           <div className="grid gap-2">
-            <button type="button" className="btn-ghost justify-start" onClick={() => onQuick({ category: 'cars', positive: true, terms: [] }, t('Ən etibarlı avtomobillər'))}>
-              <ShieldCheck size={16} className="text-good" /> {t('Ən etibarlı avtomobillər')}
+            <button type="button" className="btn-ghost justify-start" onClick={() => onQuick({ category: 'cars', cheapFirst: true, terms: [] }, t('Ən ucuz avtomobillər'))}>
+              <Car size={16} className="text-good" /> {t('Ən ucuz avtomobillər')}
             </button>
             <button type="button" className="btn-ghost justify-start" onClick={() => onQuick({ category: 'electronics', cheapFirst: true, terms: [] }, t('Ən ucuz noutbuklar'))}>
               <Tags size={16} className="text-sky2" /> {t('Ən ucuz noutbuklar')}

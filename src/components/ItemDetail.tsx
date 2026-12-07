@@ -206,6 +206,17 @@ export function ItemDetail(p: Props) {
                   </a>
                 )}
               </div>
+              {item.reliabilityNotes && item.reliabilityNotes.length > 0 && (
+                <details className="mt-2 text-xs text-slate-400">
+                  <summary className="cursor-pointer text-sky2 hover:underline">{t('Etibarlılıq balı necə hesablanıb?')}</summary>
+                  <p className="mt-1.5 text-slate-500">{t('Bal elanın öz məlumatlarından hesablanır: satıcı və ya məhsul haqqında rəy deyil.')}</p>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                    {item.reliabilityNotes.map((n) => (
+                      <li key={n}>{t(n)}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
             </div>
             <div className="w-full sm:w-auto sm:text-right">
               <div className="num text-2xl font-bold text-white">{fmtPrice(item)}</div>

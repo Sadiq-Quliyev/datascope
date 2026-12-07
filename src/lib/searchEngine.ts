@@ -341,7 +341,8 @@ function matches(item: Item, f: Filters): boolean {
   if (f.city && item.city !== f.city) return false;
   if (f.deal && item.deal !== f.deal) return false;
   if (f.rooms && item.rooms !== f.rooms) return false;
-  if (f.lowFuel && !(item.category === 'cars' && item.metric <= LOW_FUEL_LIMIT)) return false;
+  // 0: yanacaq sərfi məlum deyil — "az sərf edən" sayılmır
+  if (f.lowFuel && !(item.category === 'cars' && item.metric > 0 && item.metric <= LOW_FUEL_LIMIT)) return false;
   if (f.positive && item.rating < POSITIVE_RATING) return false;
   if (f.minRating && item.rating < f.minRating) return false;
   if (f.minReliability && item.reliability < f.minReliability) return false;

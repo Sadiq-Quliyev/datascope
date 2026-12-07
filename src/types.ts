@@ -51,6 +51,8 @@ export interface Item {
   reviews: number;
   /** AI etibarlılıq balı, 0–100 */
   reliability: number;
+  /** Etibarlılıq balının səbəbləri (src/lib/reliability.ts hesablayanda) */
+  reliabilityNotes?: string[];
   /** Kateqoriyaya görə əsas göstərici: yanacaq sərfi, sahə, performans və ya keyfiyyət balı */
   metric: number;
   specs: Spec[];

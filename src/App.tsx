@@ -31,6 +31,7 @@ import { fmtPrice } from './lib/format';
 import { setLang as setUiLang, t } from './lib/i18n';
 import type { Lang } from './lib/i18n';
 import { OpenItemContext } from './lib/itemContext';
+import { scoreListings } from './lib/reliability';
 import { SettingsContext, applyTheme, loadSettings, saveSettings } from './lib/settings';
 import type { Settings } from './lib/settings';
 import { EMPTY_FILTERS, correctTypos, parseQuery, rebuildIndex, removeChip, runSearch } from './lib/searchEngine';
@@ -236,7 +237,8 @@ export default function App() {
     setLive(true);
     setDbEmpty(items.length === 0);
     if (items.length > 0) {
-      replaceItems(items);
+      // Bazada balı olmayan elanlara etibarlılıq balı hesablanır
+      replaceItems(scoreListings(items));
       rebuildIndex();
     }
     setCompareIds((ids) => ids.filter((id) => getItem(id)));
