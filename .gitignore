@@ -4,6 +4,7 @@ dist
 *.local
 .env
 .env.import
+logs/
 
 # Saytlardan toplanmış elanlar (npm run scrape) — repozitoriyaya yüklənmir
 data/real-elanlar.csv

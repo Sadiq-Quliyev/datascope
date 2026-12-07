@@ -3,7 +3,7 @@
  * yenidən toplayır və Supabase-dəki "listings" cədvəlini onlara uyğunlaşdırır:
  *   - yeni elanlar əlavə olunur;
  *   - mövcud elanların qiyməti, şəkli və məlumatı yenilənir;
- *   - mənbə saytda artıq olmayan (və ya siyahıdan çıxmış) elanlar silinir;
+ *   - ən yenilər siyahısına düşməyən köhnə elanların öz səhifəsi yoxlanılır: silinib/satılıbsa, bazadan da silinir;
  *   - bugünkü qiymətlər qiymət tarixçəsinə yazılır (qiymət qrafikləri üçün).
  *
  * Təhlükəsizlik: mənbə sayt cavab verməsə və ya heç nə qaytarmasa, həmin saytın elanlarına
@@ -19,10 +19,11 @@ import { createClient } from '@supabase/supabase-js';
 import { rowsFromCsv } from '../src/lib/csvImport';
 import { itemToRow } from '../src/lib/listingRow';
 // @ts-expect-error: JS modulu, tipləri yoxdur
-import { scrapeAll, toCsv } from './scrape-listings.mjs';
+import { checkListing, scrapeAll, toCsv } from './scrape-listings.mjs';
 
 const MIN_TOTAL = 100; // bundan az elan toplanarsa, nəsə səhvdir: heç nə dəyişdirilmir
-const MAX_REMOVE_SHARE = 0.8; // bir mənbənin elanlarının 80%-dən çoxu birdən silinməyəcək
+const MAX_REMOVE_SHARE = 0.6; // yoxlananların 60%-dən çoxu "silinib" çıxsa, qeyri-adidir: həmin mənbəyə toxunulmur
+const MAX_CHECKS = 400; // bir işləmədə ən çox bu qədər köhnə elan yoxlanılır (saytları yükləməmək üçün)
 
 const url = process.env.SUPABASE_URL?.trim();
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
@@ -34,12 +35,14 @@ const db = createClient(url, key, { auth: { persistSession: false } });
 
 type Scraped = { rows: Record<string, unknown>[]; failed: Set<string>; sources: string[] };
 
-async function existingListings(): Promise<{ id: string; price: number }[]> {
-  const out: { id: string; price: number }[] = [];
+type Existing = { id: string; price: number; url: string | null };
+
+async function existingListings(): Promise<Existing[]> {
+  const out: Existing[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await db.from('listings').select('id, price').range(from, from + 999);
+    const { data, error } = await db.from('listings').select('id, price, source_url').range(from, from + 999);
     if (error) throw new Error(`Bazadan oxumaq alınmadı: ${error.message}`);
-    out.push(...(data ?? []).map((r) => ({ id: String(r.id), price: Number(r.price) })));
+    out.push(...(data ?? []).map((r) => ({ id: String(r.id), price: Number(r.price), url: r.source_url ? String(r.source_url) : null })));
     if (!data || data.length < 1000) return out;
   }
 }
@@ -69,25 +72,46 @@ async function main() {
   const added = items.filter((i) => !oldPrice.has(i.id)).length;
   const repriced = items.filter((i) => oldPrice.has(i.id) && oldPrice.get(i.id) !== i.price).length;
 
-  console.log('3. Mənbədə artıq olmayan elanlar silinir...');
+  console.log('3. Köhnə elanların mənbə səhifəsi yoxlanılır...');
+  // Skript hər mənbədən yalnız ən yeni elanları götürür. Siyahıda olmamaq satıldığı demək deyil:
+  // ona görə hər köhnə elanın öz səhifəsi açılır və yalnız silinmiş/satılmış olanlar bazadan silinir.
   const freshIds = new Set(items.map((i) => i.id));
   let removed = 0;
+  let budget = MAX_CHECKS;
   for (const source of sources) {
     if (failed.has(source)) {
       console.log(`   ${source}: toplanmadı, köhnə elanlara toxunulmur`);
       continue;
     }
-    const mine = before.filter((r) => r.id.startsWith(`${source}-`));
-    const stale = mine.filter((r) => !freshIds.has(r.id)).map((r) => r.id);
-    if (mine.length > 10 && stale.length > mine.length * MAX_REMOVE_SHARE) {
-      console.log(`   ${source}: ${stale.length}/${mine.length} elan silinməli idi, bu qeyri-adidir: toxunulmur`);
+    const stale = before.filter((r) => r.id.startsWith(`${source}-`) && !freshIds.has(r.id) && r.url);
+    // Hər dəfə təsadüfi sıra: limitə görə yoxlanmayıb qalanlar növbəti işləmələrdə yoxlanılır
+    for (let i = stale.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [stale[i], stale[j]] = [stale[j], stale[i]];
+    }
+    const batch = stale.slice(0, budget);
+    budget -= batch.length;
+    const gone: string[] = [];
+    let alive = 0;
+    let unknown = 0;
+    for (const r of batch) {
+      const state = await checkListing(r.url);
+      if (state === 'gone') gone.push(r.id);
+      else if (state === 'alive') alive++;
+      else unknown++;
+    }
+    const note = stale.length > batch.length ? ` (${stale.length - batch.length} növbəti dəfəyə qaldı)` : '';
+    console.log(`   ${source}: ${batch.length} yoxlandı: ${alive} satışda, ${gone.length} silinib, ${unknown} bilinmədi${note}`);
+    if (batch.length >= 10 && gone.length > batch.length * MAX_REMOVE_SHARE) {
+      console.log(`   ${source}: yoxlananların çoxu "silinib" çıxdı, bu qeyri-adidir: heç nə silinmədi`);
       continue;
     }
-    for (let i = 0; i < stale.length; i += 200) {
-      const { error } = await db.from('listings').delete().in('id', stale.slice(i, i + 200));
+    for (let i = 0; i < gone.length; i += 200) {
+      const { error } = await db.from('listings').delete().in('id', gone.slice(i, i + 200));
       if (error) throw new Error(`Silmək alınmadı: ${error.message}`);
     }
-    removed += stale.length;
+    if (gone.length) console.log(`     silindi: ${gone.join(', ')}`);
+    removed += gone.length;
   }
 
   console.log('4. Bugünkü qiymətlər tarixçəyə yazılır...');
@@ -101,7 +125,7 @@ async function main() {
     }
   }
 
-  console.log(`\nHazırdır: ${items.length} elan (${added} yeni, ${repriced} qiyməti dəyişib), ${removed} köhnə elan silindi.`);
+  console.log(`\nHazırdır: ${items.length} elan (${added} yeni, ${repriced} qiyməti dəyişib), ${removed} satışdan çıxmış elan silindi.`);
 }
 
 main().catch((err) => {
