@@ -1,8 +1,9 @@
-import { BarChart3, CalendarCheck, FileSpreadsheet, Inbox, List, Loader2, MessageSquare, Plus, ShieldAlert, Users } from 'lucide-react';
+import { BarChart3, Bot, CalendarCheck, FileSpreadsheet, Inbox, List, Loader2, MessageSquare, Plus, ShieldAlert, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ImportDialog } from '../components/ImportDialog';
 import { fetchPendingListings, snapshotPrices } from '../lib/api';
 import type { Review } from '../types';
+import { AiTab } from './admin/AiTab';
 import { ListingForm } from './admin/ListingForm';
 import { ListingsTab } from './admin/ListingsTab';
 import { OverviewTab } from './admin/OverviewTab';
@@ -23,7 +24,7 @@ interface Props {
   onToast: (text: string) => void;
 }
 
-type Tab = 'overview' | 'pending' | 'listings' | 'reviews' | 'users';
+type Tab = 'overview' | 'pending' | 'listings' | 'reviews' | 'users' | 'ai';
 
 const TABS: { id: Tab; label: string; icon: typeof List }[] = [
   { id: 'overview', label: 'Ümumi baxış', icon: BarChart3 },
@@ -31,6 +32,7 @@ const TABS: { id: Tab; label: string; icon: typeof List }[] = [
   { id: 'listings', label: 'Elanlar', icon: List },
   { id: 'reviews', label: 'Rəylər', icon: MessageSquare },
   { id: 'users', label: 'İstifadəçilər', icon: Users },
+  { id: 'ai', label: 'AI Söhbət', icon: Bot },
 ];
 
 export function AdminView({ isAdmin, live, dbEmpty, signedIn, reviews, dataVersion, onChanged, onReviewDeleted, onSignIn, onToast }: Props) {
@@ -89,7 +91,7 @@ export function AdminView({ isAdmin, live, dbEmpty, signedIn, reviews, dataVersi
       <header className="flex flex-wrap items-end gap-3">
         <div className="mr-auto">
           <h1 className="text-xl font-bold text-white">Admin paneli</h1>
-          <p className="mt-1 text-sm text-slate-400">Elanları, rəyləri və istifadəçiləri idarə edin. Dəyişiklik dərhal saytda görünür.</p>
+          <p className="mt-1 text-sm text-slate-400">Elanları, rəyləri, istifadəçiləri və AI söhbəti idarə edin. Dəyişiklik dərhal saytda görünür.</p>
         </div>
         <button type="button" className="btn-ghost" onClick={snapshot} disabled={snapBusy} title="Trendlər səhifəsi bu qeydlərdən qurulur">
           {snapBusy ? <Loader2 size={16} className="animate-spin" /> : <CalendarCheck size={16} className="text-good" />}
@@ -137,6 +139,8 @@ export function AdminView({ isAdmin, live, dbEmpty, signedIn, reviews, dataVersi
           onUserReviewsDeleted={(userId) => reviews.filter((r) => r.userId === userId).forEach((r) => onReviewDeleted(r.id))}
         />
       )}
+
+      {tab === 'ai' && <AiTab onToast={onToast} />}
 
       {importOpen && <ImportDialog onClose={() => setImportOpen(false)} onImported={onChanged} onToast={onToast} />}
       {creating && <ListingForm item={null} onClose={() => setCreating(false)} onSaved={onChanged} />}

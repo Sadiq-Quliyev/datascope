@@ -121,6 +121,8 @@ export { itemToRow };
 function friendly(message: string): string {
   if (/row-level security|permission denied|violates row-level/i.test(message)) return 'Bunun üçün icazəniz yoxdur (admin olmalısınız).';
   if (/duplicate key|already exists/i.test(message)) return 'Bu artıq mövcuddur.';
+  if (/\b(ai_|admin_ai_|admin_set_ai_)\w+/i.test(message) && /Could not find|does not exist/i.test(message))
+    return 'Baza yenilənməyib: AI limitləri üçün supabase/upgrade-v12.sql faylını SQL Editor-da işə salın.';
   if (/admin_set_blocked/i.test(message) && /Could not find|does not exist/i.test(message))
     return 'Baza yenilənməyib: supabase/upgrade-v5.sql faylını SQL Editor-da işə salın.';
   if (/Could not find the function public\.admin_|function public\.admin_\w+.* does not exist/i.test(message))
@@ -312,6 +314,10 @@ export interface AdminUser {
   isBlocked: boolean;
   blockedReason: string;
   blockedAt: string;
+  /** Xüsusi AI limiti; null = standart limit işləyir (upgrade-v12.sql) */
+  aiLimit: number | null;
+  /** Bu gün verdiyi AI sualları */
+  aiUsedToday: number;
 }
 
 export async function fetchAdminUsers(): Promise<AdminUser[]> {
@@ -331,6 +337,8 @@ export async function fetchAdminUsers(): Promise<AdminUser[]> {
     isBlocked: r.is_blocked === true,
     blockedReason: str(r.blocked_reason),
     blockedAt: str(r.blocked_at),
+    aiLimit: r.ai_limit === null || r.ai_limit === undefined ? null : num(r.ai_limit),
+    aiUsedToday: num(r.ai_used_today),
   }));
 }
 
@@ -340,6 +348,92 @@ export async function setUserBlocked(userId: string, block: boolean, reason = ''
   const { data, error } = await supabase.rpc('admin_set_blocked', { target: userId, block, reason, delete_reviews: deleteReviews });
   if (error) throw new Error(friendly(error.message));
   return typeof data === 'number' ? data : 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* AI söhbət: limitlər, ayarlar və statistika (upgrade-v12.sql)        */
+/* ------------------------------------------------------------------ */
+
+export interface AiSettings {
+  enabled: boolean;
+  defaultLimit: number;
+  guestLimit: number;
+  model: string;
+  updatedAt: string;
+}
+
+export async function fetchAiSettings(): Promise<AiSettings> {
+  if (!supabase) throw new Error('Baza qoşulmayıb');
+  const { data, error } = await supabase.rpc('admin_ai_settings');
+  if (error) throw new Error(friendly(error.message));
+  const o = data && typeof data === 'object' ? (data as Row) : {};
+  return {
+    enabled: o.enabled !== false,
+    defaultLimit: num(o.default_limit, 30),
+    guestLimit: num(o.guest_limit, 5),
+    model: str(o.model, 'claude-haiku-5-5'),
+    updatedAt: str(o.updated_at),
+  };
+}
+
+export async function saveAiSettings(s: Omit<AiSettings, 'updatedAt'>): Promise<void> {
+  if (!supabase) throw new Error('Baza qoşulmayıb');
+  const { error } = await supabase.rpc('admin_set_ai_settings', {
+    p_enabled: s.enabled,
+    p_default: s.defaultLimit,
+    p_guest: s.guestLimit,
+    p_model: s.model,
+  });
+  if (error) throw new Error(friendly(error.message));
+}
+
+/** İstifadəçiyə xüsusi gündəlik AI limiti; null standart limitə qaytarır. */
+export async function setUserAiLimit(userId: string, limit: number | null): Promise<void> {
+  if (!supabase) throw new Error('Baza qoşulmayıb');
+  const { error } = await supabase.rpc('admin_set_ai_limit', { target: userId, p_limit: limit });
+  if (error) throw new Error(friendly(error.message));
+}
+
+export interface AiStats {
+  today: number;
+  todayGuests: number;
+  period: number;
+  errors: number;
+  noResult: number;
+  liked: number;
+  disliked: number;
+  inputTokens: number;
+  outputTokens: number;
+  daily: { day: string; count: number; errors: number }[];
+  topQuestions: { q: string; n: number }[];
+  unanswered: { q: string; n: number }[];
+  dislikedRecent: { q: string; at: string }[];
+  topUsers: { email: string; n: number }[];
+}
+
+const rows = (v: unknown): Row[] => (Array.isArray(v) ? v.filter((x): x is Row => Boolean(x) && typeof x === 'object') : []);
+
+export async function fetchAiStats(days = 14): Promise<AiStats> {
+  if (!supabase) throw new Error('Baza qoşulmayıb');
+  const { data, error } = await supabase.rpc('admin_ai_stats', { p_days: days });
+  if (error) throw new Error(friendly(error.message));
+  const o = data && typeof data === 'object' ? (data as Row) : {};
+  return {
+    today: num(o.today),
+    todayGuests: num(o.today_guests),
+    period: num(o.period),
+    errors: num(o.errors),
+    noResult: num(o.no_result),
+    liked: num(o.liked),
+    disliked: num(o.disliked),
+    inputTokens: num(o.input_tokens),
+    outputTokens: num(o.output_tokens),
+    daily: rows(o.daily).map((d) => ({ day: str(d.day), count: num(d.count), errors: num(d.errors) })),
+    topQuestions: rows(o.top_questions).map((d) => ({ q: str(d.q), n: num(d.n) })),
+    unanswered: rows(o.unanswered).map((d) => ({ q: str(d.q), n: num(d.n) })),
+    dislikedRecent: rows(o.disliked_recent).map((d) => ({ q: str(d.q), at: str(d.at) })),
+    topUsers: rows(o.top_users).map((d) => ({ email: str(d.email), n: num(d.n) })),
+  };
 }
 
 export async function setUserAdmin(userId: string, make: boolean): Promise<void> {

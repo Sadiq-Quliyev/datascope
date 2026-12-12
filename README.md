@@ -47,9 +47,10 @@ datascope-ai/
 ├─ supabase/upgrade-v8.sql        # AI söhbət tarixçəsi (ayrı söhbətlər)
 ├─ supabase/upgrade-v10.sql       # admin 2FA-nın ləğvi (v6-nı geri qaytarır)
 ├─ supabase/upgrade-v11.sql       # saytın sahibini adminlikdən çıxarmaq olmaz
+├─ supabase/upgrade-v12.sql       # AI söhbət: gündəlik limitlər, statistika, 👍/👎
 ├─ scripts/sync-listings.ts       # elanları mənbə saytlarla avtomatik sinxronlaşdırır
 ├─ .github/workflows/             # sinxronizasiyanı hər 6 saatdan bir işə salır
-├─ supabase/functions/ai-chat/    # Claude API-yə müraciət edən Edge Function
+├─ supabase/functions/ai-chat/    # Claude API: limit, bazada axtarış (tool use), söz-söz cavab (streaming)
 ├─ scripts/import-listings.mjs    # rəsmi API-dən elan yükləmə
 └─ src/
    ├─ main.tsx, App.tsx, index.css, types.ts
@@ -125,24 +126,34 @@ Mənbədə reytinq, rəy və etibarlılıq balı yoxdursa, onları 0 saxlayın. 
 
 ### 4. Real AI cavabları (Claude API)
 
-AI Söhbət sualı və bazadan seçilmiş uyğun elanları `ai-chat` adlı Supabase Edge Function-a göndərir, o da Claude API-dən (Anthropic) cavab alır. Açar yalnız Supabase-də saxlanılır, brauzerə getmir. Model yalnız ona göndərilən elanlar əsasında cavab yazır.
+AI Söhbət sualı və daxili mühərrikin seçdiyi elanları `ai-chat` adlı Supabase Edge Function-a göndərir, o da Claude API-dən (Anthropic) cavab alır. Açar yalnız Supabase-də saxlanılır, brauzerə getmir.
+
+- **Limitlər:** hər istifadəçinin gündəlik sual limiti var (standart 30), hesabsız qonaqlar üçün ayrıca limit (standart 5, IP-yə görə). Limitlər Bakı vaxtı ilə gecə 00:00-da yenilənir. Hamısı serverdə yoxlanılır.
+- **Admin paneli → AI Söhbət:** AI-ni açıb-söndürmək, standart və qonaq limiti, model seçimi (Haiku / Sonnet / Opus), gündəlik qrafik, ən çox verilən suallar, uyğun elan tapılmayan suallar, 👍/👎 nəticələri.
+- **Admin paneli → İstifadəçilər → AI limiti:** istənilən istifadəçiyə ayrıca limit (0 = AI bağlı) və ya “Standarta qaytar”.
+- **Bazada axtarış (tool use):** daxili mühərrikin seçdiyi elanlar suala uyğun deyilsə, model `search_listings` aləti ilə bazada özü axtarır. Yalnız təsdiqlənmiş elanları görür və yalnız onları tövsiyə edə bilər.
+- **Söz-söz cavab (streaming):** cavab yazıldıqca görünür, “Dayandır” düyməsi ilə kəsmək olar. Xəta olanda səbəb göstərilir və “Yenidən cəhd et” düyməsi çıxır.
+
+Quraşdırma:
 
 1. [platform.claude.com](https://platform.claude.com) saytında **API Keys → Create Key** ilə açar yaradın (`sk-ant-...`) və hesaba balans əlavə edin.
-2. Supabase-də **Edge Functions → Secrets**: `ANTHROPIC_API_KEY` adı ilə həmin açarı əlavə edin. Köhnə `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL` secret-lərini silə bilərsiniz.
-3. **Edge Functions → ai-chat** (yoxdursa **Deploy a new function → Via Editor**, adı dəqiq `ai-chat`):
-   - redaktordakı kodu silib `supabase/functions/ai-chat/index.ts` faylının məzmununu yapışdırın;
-   - **Deploy function** basın.
-4. Saytı yeniləyin və AI Söhbətdə sual verin. Cavabın altında “Cavabı AI modeli yazıb” yazılırsa, işləyir.
+2. Supabase **SQL Editor**: `supabase/upgrade-v12.sql` faylını işə salın (limitlər və statistika cədvəlləri).
+3. Supabase-də **Edge Functions → Secrets**:
+   - `ANTHROPIC_API_KEY`: həmin açar;
+   - `ALLOWED_ORIGINS` (tövsiyə olunur): saytın ünvanları vergüllə, məsələn `https://datascope.az,https://www.datascope.az,http://localhost:5173`. Başqa saytlar funksiyanı brauzerdən çağıra bilməyəcək.
+   - Köhnə `CLAUDE_MODEL` secret-i artıq istifadə olunmur: model admin panelindən seçilir.
+4. **Edge Functions → ai-chat → Code** (yoxdursa **Deploy a new function → Via Editor**, adı dəqiq `ai-chat`): `supabase/functions/ai-chat/index.ts` faylının məzmununu yapışdırıb **Deploy** basın. “Verify JWT” seçimi açıq qalsın.
+5. Saytı yeniləyin və AI Söhbətdə sual verin. Cavab söz-söz yazılırsa və altında 👍/👎 görünürsə, işləyir.
 
 Problem olarsa:
 
-- Cavabın altında “AI əlçatan olmadı” yazılırsa, Supabase-də **Edge Functions → ai-chat → Logs** bölməsinə baxın.
-- `401` — açar səhvdir və ya `ANTHROPIC_API_KEY` adı düz yazılmayıb.
-- `400` və mətndə “credit balance” — Anthropic hesabında balans yoxdur.
-- `429` — limit dolub; sayt bu halda avtomatik daxili mühərrikin cavabını göstərir.
-- Başqa model istəyirsinizsə (məs. daha ucuz `claude-haiku-5-5`), `CLAUDE_MODEL` adlı secret əlavə edin (standart: `claude-opus-5-5`).
+- Cavabın altında səbəb yazılır (limit doldu, server məşğuldur və s.). Ətraflı məlumat: Supabase **Edge Functions → ai-chat → Logs**.
+- `quota_unavailable` — `upgrade-v12.sql` işə salınmayıb.
+- `bad_key` / `401` — açar səhvdir və ya `ANTHROPIC_API_KEY` adı düz yazılmayıb.
+- “credit balance” — Anthropic hesabında balans yoxdur.
+- `origin_not_allowed` — saytın ünvanı `ALLOWED_ORIGINS` siyahısında yoxdur.
 
-Bilməli olduqlarınız: Claude API ödənişlidir, hər sorğu hesabınızdan tokenə görə çıxılır. Funksiyanı saytınızın açıq açarı olan hər kəs çağıra bilər, ona görə Anthropic Console-da xərc limiti (spend limit) qoymağınız tövsiyə olunur.
+Bilməli olduqlarınız: Claude API ödənişlidir, hər sorğu tokenə görə hesabdan çıxılır. Limitlər xərci məhdudlaşdırır, amma Anthropic Console-da əlavə xərc limiti (spend limit) qoymaq yenə də tövsiyə olunur. Ən ucuz model Haiku 5.5-dir və söhbət üçün kifayətdir.
 
 ### Hələ real olmayan hissələr
 
