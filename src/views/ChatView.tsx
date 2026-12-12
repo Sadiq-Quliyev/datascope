@@ -164,7 +164,8 @@ export function ChatView({
 
 ${ai.text}` : ai.text, items: picked, sources: rules.sources, deep: wasDeep, engine: 'ai' });
         } else {
-          onAppend({ role: 'assistant', text: rules.text, items: rules.items, sources: rules.sources, deep: wasDeep, engine: 'rules' });
+          // AI qəsdən çağırılmayıbsa (uyğun elan yoxdur), "AI əlçatan olmadı" yazısı göstərilmir
+          onAppend({ role: 'assistant', text: rules.text, items: rules.items, sources: rules.sources, deep: wasDeep, engine: useAI ? 'rules' : undefined });
         }
         setThinking(null);
         timers.current = [];

@@ -134,6 +134,8 @@ const TITLE_STOP = new Set(['hybrid', 'standard', 'classic', 'player', 'modern',
 
 /** Normallaşdırılmış açar söz → ekranda göstərilən forma. */
 const TERM_LABELS = new Map<string, string>();
+/** Brend və teqlərdən gələn açar sözlər (başlıqdan gələnlərdən fərqli olaraq həmişə etibarlıdır). */
+const BRAND_TAG_TERMS = new Set<string>();
 
 /** Bazadakı brend, model və teqlərdən yığılan açar söz lüğəti. */
 let VOCAB: string[] = [];
@@ -155,6 +157,7 @@ const groupKey = (i: Item) => `${i.category}:${i.deal ?? ''}`;
 export function rebuildIndex(): void {
   HAYSTACKS.clear();
   TERM_LABELS.clear();
+  BRAND_TAG_TERMS.clear();
   RANGES.clear();
   const corpus = new Set<string>();
   CORPUS_WORDS.clear();
@@ -172,6 +175,7 @@ export function rebuildIndex(): void {
     HAYSTACKS.set(item.id, itemHaystack(item));
     for (const word of [item.brand, ...item.tags]) {
       const n = normalize(word);
+      if (n) BRAND_TAG_TERMS.add(n);
       if (n && !TERM_LABELS.has(n)) TERM_LABELS.set(n, word);
     }
     if (item.category !== 'realestate') {
@@ -199,6 +203,9 @@ rebuildIndex();
 function extractTerms(norm: string, tokens: string[]): string[] {
   const found = new Set<string>();
   for (const word of VOCAB) {
+    // Başlıqdan gələn adi sözlər ("Noutbuk yaxşı vəziyyətdədir" → "yaxşı") sorğuda açar söz sayılmır,
+    // yoxsa "ən yaxşı avtomobil" yalnız başlığında "yaxşı" olan elanları axtarır
+    if (!BRAND_TAG_TERMS.has(word) && isQueryFiller(word)) continue;
     if (word.includes(' ')) {
       if (norm.includes(word)) found.add(word);
     } else if (tokens.some((t) => t === word || (word.length >= 4 && t.startsWith(word)))) {
@@ -509,6 +516,13 @@ const FILLER = [
 ];
 const FILLER_EXACT = new Set(FILLER.filter((w) => !w.endsWith('*')).map(normalize));
 const FILLER_STEMS = FILLER.filter((w) => w.endsWith('*')).map((w) => normalize(w.slice(0, -1)));
+// Açar söz süzgəci üçün qısa köklər (məs. "ver*") götürülmür: "Verna" kimi model adları itməsin
+const FILLER_LONG_STEMS = FILLER_STEMS.filter((s) => s.length >= 4);
+
+/** Söz sorğularda keçən adi köməkçi sözdürmü ("yaxşı", "göstər", "ucuz")? */
+function isQueryFiller(word: string): boolean {
+  return FILLER_EXACT.has(word) || FILLER_LONG_STEMS.some((s) => word.startsWith(s));
+}
 
 const QUERY_MATCHERS = [
   ...CATEGORY_MATCHERS.map((c) => c.match),
