@@ -49,7 +49,7 @@ datascope-ai/
 ├─ supabase/upgrade-v11.sql       # saytın sahibini adminlikdən çıxarmaq olmaz
 ├─ scripts/sync-listings.ts       # elanları mənbə saytlarla avtomatik sinxronlaşdırır
 ├─ .github/workflows/             # sinxronizasiyanı hər 6 saatdan bir işə salır
-├─ supabase/functions/ai-chat/    # Gemini-yə müraciət edən Edge Function
+├─ supabase/functions/ai-chat/    # Claude API-yə müraciət edən Edge Function
 ├─ scripts/import-listings.mjs    # rəsmi API-dən elan yükləmə
 └─ src/
    ├─ main.tsx, App.tsx, index.css, types.ts
@@ -123,14 +123,13 @@ Mənbədə reytinq, rəy və etibarlılıq balı yoxdursa, onları 0 saxlayın. 
 3. **Environment Variables** bölməsinə `VITE_SUPABASE_URL` və `VITE_SUPABASE_ANON_KEY` əlavə edin → **Deploy**.
 4. Supabase-də **Authentication → URL Configuration → Site URL** sahəsinə Vercel ünvanınızı yazın (təsdiq linkləri düzgün ünvana getsin).
 
-### 4. Real AI cavabları (Gemini, pulsuz səviyyə)
+### 4. Real AI cavabları (Claude API)
 
-AI Söhbət sualı və bazadan seçilmiş uyğun elanları `ai-chat` adlı Supabase Edge Function-a göndərir, o da Gemini API-dən cavab alır. Açar yalnız Supabase-də saxlanılır, brauzerə getmir. Model yalnız ona göndərilən elanlar əsasında cavab yazır.
+AI Söhbət sualı və bazadan seçilmiş uyğun elanları `ai-chat` adlı Supabase Edge Function-a göndərir, o da Claude API-dən (Anthropic) cavab alır. Açar yalnız Supabase-də saxlanılır, brauzerə getmir. Model yalnız ona göndərilən elanlar əsasında cavab yazır.
 
-1. [aistudio.google.com](https://aistudio.google.com) saytında Google hesabı ilə daxil olun və **Get API key → Create API key** ilə açar yaradın.
-2. Supabase-də **Edge Functions → Secrets**: `GEMINI_API_KEY` adı ilə həmin açarı əlavə edin.
-3. **Edge Functions → Deploy a new function → Via Editor**:
-   - funksiyanın adını dəqiq `ai-chat` yazın;
+1. [platform.claude.com](https://platform.claude.com) saytında **API Keys → Create Key** ilə açar yaradın (`sk-ant-...`) və hesaba balans əlavə edin.
+2. Supabase-də **Edge Functions → Secrets**: `ANTHROPIC_API_KEY` adı ilə həmin açarı əlavə edin. Köhnə `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL` secret-lərini silə bilərsiniz.
+3. **Edge Functions → ai-chat** (yoxdursa **Deploy a new function → Via Editor**, adı dəqiq `ai-chat`):
    - redaktordakı kodu silib `supabase/functions/ai-chat/index.ts` faylının məzmununu yapışdırın;
    - **Deploy function** basın.
 4. Saytı yeniləyin və AI Söhbətdə sual verin. Cavabın altında “Cavabı AI modeli yazıb” yazılırsa, işləyir.
@@ -138,10 +137,12 @@ AI Söhbət sualı və bazadan seçilmiş uyğun elanları `ai-chat` adlı Supab
 Problem olarsa:
 
 - Cavabın altında “AI əlçatan olmadı” yazılırsa, Supabase-də **Edge Functions → ai-chat → Logs** bölməsinə baxın.
-- Loglarda `404` görünürsə, model adı dəyişib: [Gemini modellər siyahısından](https://ai.google.dev/gemini-api/docs/models) cari Flash modelinin adını götürüb `GEMINI_MODEL` adlı secret kimi əlavə edin (standart: `gemini-flash-latest`).
-- `429` pulsuz limitin dolduğunu göstərir; sayt bu halda avtomatik daxili mühərrikin cavabını göstərir.
+- `401` — açar səhvdir və ya `ANTHROPIC_API_KEY` adı düz yazılmayıb.
+- `400` və mətndə “credit balance” — Anthropic hesabında balans yoxdur.
+- `429` — limit dolub; sayt bu halda avtomatik daxili mühərrikin cavabını göstərir.
+- Başqa model istəyirsinizsə (məs. daha ucuz `claude-haiku-5-5`), `CLAUDE_MODEL` adlı secret əlavə edin (standart: `claude-opus-5-5`).
 
-Bilməli olduqlarınız: pulsuz səviyyənin gündəlik limiti aşağıdır və Google onu dəyişə bilir; pulsuz səviyyədə göndərilən sorğular Google tərəfindən məhsulların təkmilləşdirilməsi üçün istifadə oluna bilər. Funksiyanı saytınızın açıq açarı olan hər kəs çağıra bilər, ona görə çox istifadəçili saytda limit tez dola bilər.
+Bilməli olduqlarınız: Claude API ödənişlidir, hər sorğu hesabınızdan tokenə görə çıxılır. Funksiyanı saytınızın açıq açarı olan hər kəs çağıra bilər, ona görə Anthropic Console-da xərc limiti (spend limit) qoymağınız tövsiyə olunur.
 
 ### Hələ real olmayan hissələr
 
@@ -162,7 +163,7 @@ Bilməli olduqlarınız: pulsuz səviyyənin gündəlik limiti aşağıdır və 
 - **Müqayisə:** “Linki kopyala” (link açılanda eyni müqayisə görünür) və “Çap et / PDF”.
 - **AI Söhbət:** söhbət tarixçəsi saxlanılır (hesabda və ya brauzerdə), “Kopyala” və “Yeni söhbət” düymələri.
 - **Mobil görünüş:** telefonda alt naviqasiya paneli, sadələşdirilmiş başlıq, cədvəllər ekrandan çıxmır.
-- **Sabitlik:** ağ ekran əvəzinə xətanın mətni, Gemini yüklənəndə ehtiyat modelə keçid (əvvəlki düzəlişlər).
+- **Sabitlik:** ağ ekran əvəzinə xətanın mətni, AI xidməti yüklənəndə avtomatik təkrar cəhd (əvvəlki düzəlişlər).
 
 **Yeniləmə addımları (bir dəfə)**
 
@@ -270,7 +271,7 @@ Admin paneli yalnız şifrə ilə açılır: admin siyahısında olan istifadə�
 ## Qeydlər
 
 - Demo rejimdəki (və `seed.sql`-dəki) bütün elanlar, qiymətlər, reytinqlər və rəylər **nümayiş üçün uydurulmuş məlumatdır**; real bazar məlumatı deyil.
-- Supabase və Gemini qoşulmayana qədər "AI" hissəsi brauzerdə işləyən qayda əsaslı mühərrikdir (`src/lib/searchEngine.ts`), xarici API və ya açar tələb etmir.
+- Supabase və Claude API qoşulmayana qədər "AI" hissəsi brauzerdə işləyən qayda əsaslı mühərrikdir (`src/lib/searchEngine.ts`), xarici API və ya açar tələb etmir.
 - Tam məlumat 4 kateqoriyada var. Digər kateqoriyalar (oyunlar, filmlər, geyim və s.) menyuda "Tezliklə" kimi göstərilir.
 - Şəkillər yerinə kateqoriyaya uyğun SVG illüstrasiyalar çəkilir, ona görə şəbəkədən şəkil yüklənmir. Yalnız Inter şrifti Google Fonts-dan gəlir (oflayn rejimdə sistem şrifti istifadə olunur).
 - Səsli axtarış Web Speech API ilə işləyir (Chrome, Edge).

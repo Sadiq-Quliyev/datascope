@@ -495,13 +495,17 @@ const FILLER = [
   'elan*', 'hara', 'harada', 'bilersen', 'bilirsen', 'ver*', 'budce*', 'et', 'edin', 'deyil*', 'elektrik', 'gun*', 'ayliq', 'gunluk',
   'ede*', 'edir*', 'olan', 'olunan', 'isle*', 'yaxin*', 'uygun*', 'gore', 'sonra', 'evvel', 'amma', 'yalniz', 'hem', 'ya', 've ya',
   'etibarli*', 'ucuz*', 'baha*', 'serfeli*', 'keyfiyyetli*', 'satil*', 'kiraye*', 'icare*', 'reytinq*', 'rey*', 'tovsiye*', 'secim*',
+  // Bazanın/saytın özünə istinad: "bazadakı", "saytda olan bütün..."
+  'baza', 'bazada*', 'bazadan', 'bazan*', 'sayt*', 'platforma*', 'movcud*', 'butun', 'hamisi*', 'siyahi*',
   // EN
   'i', 'me', 'my', 'a', 'an', 'the', 'for', 'with', 'in', 'of', 'to', 'and', 'or', 'want', 'need', 'find', 'show', 'best', 'good', 'top',
   'cheap*', 'price*', 'under', 'up', 'some', 'any', 'look*', 'buy', 'new', 'used', 'which', 'what', 'is', 'are', 'there', 'please',
   'listing*', 'year', 'around', 'about', 'than', 'less', 'more', 'most', 'recommend*', 'room*', 'bedroom*',
+  'database', 'site', 'website', 'available', 'all', 'list',
   // RU
   'я', 'мне', 'хоч*', 'нуж*', 'найд*', 'покаж*', 'для', 'с', 'в', 'на', 'и', 'или', 'до', 'от', 'лучш*', 'как*', 'есть', 'цен*',
   'куп*', 'нов*', 'недорог*', 'дешев*', 'пожалуйста', 'объявл*', 'модел*', 'год*', 'рубл*', 'манат*', 'комнат*', 'самы*',
+  'баз*', 'сайт*', 'все', 'всех', 'список',
 ];
 const FILLER_EXACT = new Set(FILLER.filter((w) => !w.endsWith('*')).map(normalize));
 const FILLER_STEMS = FILLER.filter((w) => w.endsWith('*')).map((w) => normalize(w.slice(0, -1)));

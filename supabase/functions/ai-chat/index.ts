@@ -1,14 +1,14 @@
 // DataScope AI — "ai-chat" Edge Function (Supabase, Deno)
 //
-// Brauzer sualı və uyğun elanları bura göndərir; funksiya Gemini API-yə müraciət edib
-// cavabı qaytarır. Gemini açarı yalnız burada, Supabase "Secrets" bölməsində saxlanılır
+// Brauzer sualı və uyğun elanları bura göndərir; funksiya Claude API-yə (Anthropic) müraciət
+// edib cavabı qaytarır. Açar yalnız burada, Supabase "Secrets" bölməsində saxlanılır
 // və heç vaxt brauzerə getmir.
 //
 // Secrets (Supabase → Edge Functions → Secrets):
-//   GEMINI_API_KEY  (məcburi)  Google AI Studio-dan alınan açar
-//   GEMINI_MODEL    (istəyə görə) model adı; standart: gemini-flash-latest
-//   GEMINI_FALLBACK_MODEL (istəyə görə) əsas model yüklənmiş olanda sınanan ehtiyat model;
-//                   standart: gemini-flash-lite-latest
+//   ANTHROPIC_API_KEY  (məcburi)  platform.claude.com-dan alınan açar (sk-ant-...)
+//   CLAUDE_MODEL       (istəyə görə) model adı; standart: claude-opus-5-5
+
+import Anthropic from 'npm:@anthropic-ai/sdk';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -64,9 +64,9 @@ Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
-  const apiKey = Deno.env.get('GEMINI_API_KEY');
-  if (!apiKey) return json({ error: 'missing_key', message: 'GEMINI_API_KEY secret is not set.' }, 500);
-  const model = Deno.env.get('GEMINI_MODEL') || 'gemini-flash-latest';
+  const apiKey = Deno.env.get('ANTHROPIC_API_KEY');
+  if (!apiKey) return json({ error: 'missing_key', message: 'ANTHROPIC_API_KEY secret is not set.' }, 500);
+  const model = Deno.env.get('CLAUDE_MODEL') || 'claude-opus-5-5';
 
   let body: Record<string, unknown>;
   try {
@@ -85,13 +85,13 @@ Deno.serve(async (req: Request) => {
 
   const history = (Array.isArray(body.history) ? body.history : [])
     .slice(-MAX_HISTORY)
-    .map((m: { role?: unknown; text?: unknown }) => ({
-      role: m?.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: clip(m?.text, 800) }],
+    .map((m: { role?: unknown; text?: unknown }): Anthropic.Beta.BetaMessageParam => ({
+      role: m?.role === 'assistant' ? 'assistant' : 'user',
+      content: clip(m?.text, 800),
     }))
-    .filter((m: { parts: { text: string }[] }) => m.parts[0].text);
+    .filter((m: Anthropic.Beta.BetaMessageParam) => m.content);
   // Söhbət həmişə istifadəçi növbəsi ilə başlamalıdır
-  while (history.length && history[0].role === 'model') history.shift();
+  while (history.length && history[0].role === 'assistant') history.shift();
 
   const depth = body.deep
     ? 'Deep research mode: give a fuller analysis (price range, trade-offs between the top options, what the reviews say). Up to about 180 words.'
@@ -99,52 +99,45 @@ Deno.serve(async (req: Request) => {
 
   const userTurn = `${depth}\n\nlistings (JSON, ${listings.length} items):\n${JSON.stringify(listings)}\n\nQuestion: ${question}`;
 
-  const payload = JSON.stringify({
-    systemInstruction: { parts: [{ text: SYSTEM }] },
-    contents: [...history, { role: 'user', parts: [{ text: userTurn }] }],
-    generationConfig: { temperature: 0.3, responseMimeType: 'application/json' },
-  });
-  const callGemini = (name: string) =>
-    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(name)}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: payload,
-      // Yüklənmiş model cavabı çox gecikdirə bilir: 10 saniyədən sonra növbəti cəhdə keçirik
-      signal: AbortSignal.timeout(10_000),
+  // SDK müvəqqəti xətalarda (429/500/529, şəbəkə) özü yenidən cəhd edir.
+  const client = new Anthropic({ apiKey, maxRetries: 2, timeout: 30_000 });
+
+  let response: Anthropic.Beta.BetaMessage;
+  try {
+    response = await client.beta.messages.create({
+      model,
+      max_tokens: 4000,
+      system: SYSTEM,
+      messages: [...history, { role: 'user', content: userTurn }],
+      // Söhbət üçün aşağı səviyyə: cavab tez gəlir və ucuz başa gəlir
+      output_config: { effort: 'low' },
+      // Model təhlükəsizlik səbəbi ilə imtina etsə, sorğu avtomatik başqa modeldə təkrarlanır
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
     });
-
-  // Google tərəfi müvəqqəti yüklənmiş olanda (500/503 və ya gecikmə) dərhal ehtiyat modelə keçirik.
-  const fallback = Deno.env.get('GEMINI_FALLBACK_MODEL') || 'gemini-flash-lite-latest';
-  const attempts = fallback !== model ? [model, fallback, fallback] : [model, model];
-  let upstream: Response | null = null;
-  let used = model;
-  for (let i = 0; i < attempts.length; i++) {
-    used = attempts[i];
-    try {
-      upstream = await callGemini(used);
-    } catch {
-      upstream = null;
+  } catch (err) {
+    if (err instanceof Anthropic.APIError) {
+      console.error('Claude error', err.status, model, err.message.slice(0, 300));
+      const error =
+        err instanceof Anthropic.RateLimitError ? 'rate_limited'
+        : err instanceof Anthropic.NotFoundError ? 'model_not_found'
+        : err instanceof Anthropic.AuthenticationError ? 'bad_key'
+        : err.status === 529 ? 'overloaded'
+        : err.status === undefined ? 'upstream_unreachable'
+        : 'upstream_error';
+      return json({ error, status: err.status, model }, 502);
     }
-    if (upstream && upstream.ok) break;
-    const status = upstream?.status ?? 0;
-    const retryable = status === 0 || status === 500 || status === 503;
-    if (upstream) console.error('Gemini error', status, used, (await upstream.clone().text()).slice(0, 300));
-    else console.error('Gemini timeout or network error', used);
-    if (!retryable || i === attempts.length - 1) break;
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    console.error('Claude unexpected error', err);
+    return json({ error: 'upstream_unreachable' }, 502);
   }
 
-  if (!upstream) return json({ error: 'upstream_unreachable' }, 502);
-  if (!upstream.ok) {
-    const error =
-      upstream.status === 429 ? 'rate_limited' : upstream.status === 404 ? 'model_not_found' : upstream.status === 503 ? 'overloaded' : 'upstream_error';
-    return json({ error, status: upstream.status, model: used }, 502);
-  }
+  if (response.stop_reason === 'refusal') return json({ error: 'refused', model: response.model }, 502);
 
-  const data = await upstream.json();
-  const parts: { text?: string; thought?: boolean }[] = data?.candidates?.[0]?.content?.parts ?? [];
-  const raw = parts.filter((p) => !p.thought && typeof p.text === 'string').map((p) => p.text).join('');
+  const raw = response.content
+    .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')
+    .map((b) => b.text)
+    .join('');
   if (!raw.trim()) return json({ error: 'empty_reply' }, 502);
 
-  return json({ ...parseReply(raw, allowedIds), model: used });
+  return json({ ...parseReply(raw, allowedIds), model: response.model });
 });
