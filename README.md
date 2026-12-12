@@ -48,6 +48,7 @@ datascope-ai/
 ├─ supabase/upgrade-v10.sql       # admin 2FA-nın ləğvi (v6-nı geri qaytarır)
 ├─ supabase/upgrade-v11.sql       # saytın sahibini adminlikdən çıxarmaq olmaz
 ├─ supabase/upgrade-v12.sql       # AI söhbət: gündəlik limitlər, statistika, 👍/👎
+├─ supabase/upgrade-v13.sql       # rədd edilmiş elanı düzəldib yenidən göndərmək
 ├─ scripts/sync-listings.ts       # elanları mənbə saytlarla avtomatik sinxronlaşdırır
 ├─ .github/workflows/             # sinxronizasiyanı hər 6 saatdan bir işə salır
 ├─ supabase/functions/ai-chat/    # Claude API: limit, bazada axtarış (tool use), söz-söz cavab (streaming)
@@ -287,3 +288,9 @@ Admin paneli yalnız şifrə ilə açılır: admin siyahısında olan istifadə�
 - Şəkillər yerinə kateqoriyaya uyğun SVG illüstrasiyalar çəkilir, ona görə şəbəkədən şəkil yüklənmir. Yalnız Inter şrifti Google Fonts-dan gəlir (oflayn rejimdə sistem şrifti istifadə olunur).
 - Səsli axtarış Web Speech API ilə işləyir (Chrome, Edge).
 - Son axtarışlar `localStorage`-də saxlanılır; seçilmişlər hesaba daxil olanda bazada, əks halda `localStorage`-də.
+
+### Rədd edilmiş elanı yenidən göndərmək
+
+Admin elanı rədd edəndə istifadəçi **Elan yerləşdir → Mənim elanlarım** bölməsində elanın yanında **“Düzəlt və yenidən göndər”** düyməsini görür. Düymə elanı formaya yükləyir; istifadəçi onu düzəldib göndərəndə elan yenidən “Yoxlamada” statusuna keçir və admin panelindəki yoxlama siyahısına düşür.
+
+Bunun üçün Supabase **SQL Editor**-da `supabase/upgrade-v13.sql` faylını bir dəfə işə salın. İstifadəçi yalnız öz rədd edilmiş elanını dəyişə bilər; təsdiqlənmiş və ya yoxlamada olan elanı dəyişə, elanı özü təsdiqləyə bilməz.
