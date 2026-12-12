@@ -1,11 +1,11 @@
-import { Ban, Loader2, RefreshCw, Search, Shield, ShieldOff, UserCheck } from 'lucide-react';
+import { Ban, Gauge, Loader2, RefreshCw, Search, Shield, ShieldOff, UserCheck } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EmptyNote, Panel } from '../../components/Widgets';
-import { fetchAdminUsers, fmtDate, setUserAdmin, setUserBlocked } from '../../lib/api';
+import { fetchAdminUsers, fetchAiSettings, fmtDate, setUserAdmin, setUserAiLimit, setUserBlocked } from '../../lib/api';
 import type { AdminUser } from '../../lib/api';
 
 type Show = 'all' | 'admins' | 'blocked';
-type Pending = { id: string; kind: 'admin' | 'block' | 'unblock' };
+type Pending = { id: string; kind: 'admin' | 'block' | 'unblock' | 'ai' };
 
 interface Props {
   onToast: (text: string) => void;
@@ -22,6 +22,9 @@ export function UsersTab({ onToast, onUserReviewsDeleted }: Props) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [dropReviews, setDropReviews] = useState(false);
+  /** Standart gündəlik AI limiti (upgrade-v12.sql yoxdursa, null) */
+  const [defaultLimit, setDefaultLimit] = useState<number | null>(null);
+  const [aiDraft, setAiDraft] = useState('');
 
   const load = useCallback(() => {
     setError(null);
@@ -32,17 +35,22 @@ export function UsersTab({ onToast, onUserReviewsDeleted }: Props) {
 
   useEffect(load, [load]);
 
+  useEffect(() => {
+    fetchAiSettings()
+      .then((s) => setDefaultLimit(s.defaultLimit))
+      .catch(() => setDefaultLimit(null));
+  }, []);
+
   const rows = useMemo(() => {
     const q = filter.trim().toLowerCase();
-    return (users ?? []).filter(
-      (u) => (show === 'all' || (show === 'admins' ? u.isAdmin : u.isBlocked)) && (!q || u.email.toLowerCase().includes(q)),
-    );
+    return (users ?? []).filter((u) => (show === 'all' || (show === 'admins' ? u.isAdmin : u.isBlocked)) && (!q || u.email.toLowerCase().includes(q)));
   }, [users, filter, show]);
 
   const patch = (id: string, change: Partial<AdminUser>) => setUsers((list) => (list ?? []).map((x) => (x.id === id ? { ...x, ...change } : x)));
 
-  const ask = (id: string, kind: Pending['kind']) => {
+  const ask = (id: string, kind: Pending['kind'], aiValue = '') => {
     setPending({ id, kind });
+    setAiDraft(aiValue);
     setReason('');
     setDropReviews(false);
   };
@@ -79,6 +87,15 @@ export function UsersTab({ onToast, onUserReviewsDeleted }: Props) {
       await setUserBlocked(u.id, false);
       patch(u.id, { isBlocked: false, blockedReason: '', blockedAt: '' });
       return `${u.email} blokdan çıxarıldı`;
+    });
+
+  const saveAiLimit = (u: AdminUser, limit: number | null) =>
+    run(u, async () => {
+      if (limit !== null && (!Number.isFinite(limit) || limit < 0 || limit > 10000)) throw new Error('Limit 0 ilə 10000 arasında olmalıdır');
+      await setUserAiLimit(u.id, limit);
+      patch(u.id, { aiLimit: limit });
+      if (limit === null) return `${u.email}: standart AI limiti (${defaultLimit ?? '—'}) işləyir`;
+      return limit === 0 ? `${u.email}: AI söhbət bağlandı` : `${u.email}: gündəlik AI limiti ${limit} oldu`;
     });
 
   const blockedCount = users?.filter((u) => u.isBlocked).length ?? 0;
@@ -133,9 +150,50 @@ export function UsersTab({ onToast, onUserReviewsDeleted }: Props) {
                   <span title="Rəylər">{u.reviews} rəy</span>
                   <span title="Seçilmişlər">{u.favorites} seçilmiş</span>
                   <span title="Qiymət xəbərdarlıqları">{u.alerts} xəbərdarlıq</span>
+                  {defaultLimit !== null && (
+                    <span
+                      title={u.aiLimit === null ? 'Bu gün verdiyi AI sualları / standart limit' : 'Bu gün verdiyi AI sualları / xüsusi limit'}
+                      className={u.aiLimit === 0 ? 'text-rose-300' : u.aiLimit !== null ? 'text-sky2' : ''}
+                    >
+                      AI: {u.aiUsedToday}/{u.aiLimit ?? defaultLimit}
+                      {u.aiLimit === 0 ? ' (bağlı)' : u.aiLimit !== null ? ' (xüsusi)' : ''}
+                    </span>
+                  )}
                 </div>
 
-                {asking === 'block' ? (
+                {asking === 'ai' ? (
+                  <div className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-sky2/30 bg-sky2/5 px-3 py-2.5">
+                    <label className="flex items-center gap-2 text-xs text-slate-300">
+                      Gündəlik AI limiti
+                      <input
+                        type="number"
+                        min={0}
+                        max={10000}
+                        value={aiDraft}
+                        onChange={(e) => setAiDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && aiDraft.trim() !== '') saveAiLimit(u, Math.round(Number(aiDraft)));
+                        }}
+                        className="field w-24 !py-1.5 text-xs"
+                        autoFocus
+                      />
+                    </label>
+                    <span className="text-[11px] text-slate-500">
+                      0 = AI bağlı · standart: {defaultLimit ?? '—'} · bu gün {u.aiUsedToday} sual verib
+                    </span>
+                    <button type="button" className="btn-ghost !py-1.5 text-xs" disabled={busy || aiDraft.trim() === ''} onClick={() => saveAiLimit(u, Math.round(Number(aiDraft)))}>
+                      {busy ? <Loader2 size={14} className="animate-spin" /> : 'Saxla'}
+                    </button>
+                    {u.aiLimit !== null && (
+                      <button type="button" className="btn-ghost !py-1.5 text-xs" disabled={busy} onClick={() => saveAiLimit(u, null)}>
+                        Standarta qaytar
+                      </button>
+                    )}
+                    <button type="button" className="btn-ghost !py-1.5 text-xs" onClick={() => setPending(null)}>
+                      Ləğv et
+                    </button>
+                  </div>
+                ) : asking === 'block' ? (
                   <div className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/5 px-3 py-2.5">
                     <label className="min-w-[200px] flex-1">
                       <span className="sr-only">Bloklama səbəbi</span>
@@ -161,9 +219,7 @@ export function UsersTab({ onToast, onUserReviewsDeleted }: Props) {
                   </div>
                 ) : asking ? (
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-slate-300">
-                      {asking === 'unblock' ? 'Blokdan çıxarılsın?' : u.isAdmin ? 'Admin hüququ alınsın?' : 'Admin edilsin?'}
-                    </span>
+                    <span className="text-xs text-slate-300">{asking === 'unblock' ? 'Blokdan çıxarılsın?' : u.isAdmin ? 'Admin hüququ alınsın?' : 'Admin edilsin?'}</span>
                     <button type="button" className="btn-ghost !py-1.5 text-xs" disabled={busy} onClick={() => (asking === 'unblock' ? unblock(u) : toggleAdmin(u))}>
                       {busy ? <Loader2 size={14} className="animate-spin" /> : 'Bəli'}
                     </button>
@@ -171,26 +227,40 @@ export function UsersTab({ onToast, onUserReviewsDeleted }: Props) {
                       Xeyr
                     </button>
                   </div>
-                ) : u.isSelf ? (
-                  <span className="text-right text-xs text-slate-600">Öz hesabınızı dəyişə bilməzsiniz</span>
                 ) : (
-                  <div className="flex items-center gap-2">
-                    {!u.isBlocked && (
-                      <button type="button" className="btn-ghost !py-1.5 text-xs" onClick={() => ask(u.id, 'admin')}>
-                        {u.isAdmin ? <ShieldOff size={14} className="text-rose-300" /> : <Shield size={14} className="text-sky2" />}
-                        {u.isAdmin ? 'Admindən çıxar' : 'Admin et'}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {defaultLimit !== null && (
+                      <button
+                        type="button"
+                        className="btn-ghost !py-1.5 text-xs"
+                        onClick={() => ask(u.id, 'ai', String(u.aiLimit ?? defaultLimit))}
+                        title="Bu istifadəçinin gündəlik AI sual limitini dəyiş"
+                      >
+                        <Gauge size={14} className="text-sky2" /> AI limiti
                       </button>
                     )}
-                    {u.isBlocked ? (
-                      <button type="button" className="btn-ghost !py-1.5 text-xs" onClick={() => ask(u.id, 'unblock')}>
-                        <UserCheck size={14} className="text-good" /> Blokdan çıxar
-                      </button>
+                    {u.isSelf ? (
+                      <span className="text-xs text-slate-600">Admin və blok hüququnu öz hesabınızda dəyişə bilməzsiniz</span>
                     ) : (
-                      !u.isAdmin && (
-                        <button type="button" className="btn-ghost !py-1.5 text-xs hover:!text-rose-300" onClick={() => ask(u.id, 'block')}>
-                          <Ban size={14} className="text-rose-300" /> Blokla
-                        </button>
-                      )
+                      <>
+                        {!u.isBlocked && (
+                          <button type="button" className="btn-ghost !py-1.5 text-xs" onClick={() => ask(u.id, 'admin')}>
+                            {u.isAdmin ? <ShieldOff size={14} className="text-rose-300" /> : <Shield size={14} className="text-sky2" />}
+                            {u.isAdmin ? 'Admindən çıxar' : 'Admin et'}
+                          </button>
+                        )}
+                        {u.isBlocked ? (
+                          <button type="button" className="btn-ghost !py-1.5 text-xs" onClick={() => ask(u.id, 'unblock')}>
+                            <UserCheck size={14} className="text-good" /> Blokdan çıxar
+                          </button>
+                        ) : (
+                          !u.isAdmin && (
+                            <button type="button" className="btn-ghost !py-1.5 text-xs hover:!text-rose-300" onClick={() => ask(u.id, 'block')}>
+                              <Ban size={14} className="text-rose-300" /> Blokla
+                            </button>
+                          )
+                        )}
+                      </>
                     )}
                   </div>
                 )}

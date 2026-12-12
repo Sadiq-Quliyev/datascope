@@ -138,6 +138,12 @@ export interface ChatMessage {
   sources?: ChatSource[];
   /** Cavabı kim yazıb: real AI modeli, yoxsa daxili qayda əsaslı mühərrik */
   engine?: 'ai' | 'rules';
+  /** AI cavabının bazadakı nömrəsi (👍/👎 üçün; yalnız bu sessiyada) */
+  usageId?: number;
+  /** Cavabın altında göstərilən qeyd: məs. "Gündəlik limit doldu" */
+  notice?: string;
+  /** "Yenidən cəhd et" düyməsi bu sualı yenidən göndərir */
+  retry?: string;
   /** Saxlanmış söhbətdən gəlibsə, elanların id-ləri (elanlar yüklənəndən sonra items-ə çevrilir) */
   itemIds?: string[];
 }
