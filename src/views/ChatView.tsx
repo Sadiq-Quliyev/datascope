@@ -5,7 +5,7 @@ import { ItemCard } from '../components/ItemCard';
 import { ComparisonTable, EmptyNote, Panel, ScatterWidget, SentimentDonut } from '../components/Widgets';
 import { askAI } from '../lib/aiClient';
 import { chatLang } from '../lib/chatI18n';
-import { answerQuestion, metaForItems } from '../lib/searchEngine';
+import { answerQuestion, metaForItems, smallTalk } from '../lib/searchEngine';
 import { backendConfigured } from '../lib/supabase';
 import { getLang, t } from '../lib/i18n';
 import type { CategoryId, ChatMessage, Item } from '../types';
@@ -148,8 +148,11 @@ export function ChatView({
     const prevLang = prevQuestion ? chatLang(prevQuestion.text, getLang()) : getLang();
     const rules = answerQuestion(text, { lastItems: lastItemsRef.current, category, deep: wasDeep, prevLang });
     const candidates = rules.pool ?? rules.items;
+    // Uyğun elan tapılmayıbsa, AI-yə boş siyahı göndərmirik: daxili mühərrikin izahı
+    // ("X üzrə elan yoxdur, amma ... kateqoriyasında N elan var") daha faydalıdır. Salamlaşma istisnadır.
+    const useAI = backendConfigured && (candidates.length > 0 || Boolean(smallTalk(text)));
     // Səhv yazılış düzəldilibsə, AI-yə də düzəldilmiş sual gedir
-    const aiRequest = backendConfigured ? askAI(rules.query ?? text, candidates, messagesRef.current, wasDeep) : Promise.resolve(null);
+    const aiRequest = useAI ? askAI(rules.query ?? text, candidates, messagesRef.current, wasDeep) : Promise.resolve(null);
 
     timers.current.push(
       window.setTimeout(async () => {
