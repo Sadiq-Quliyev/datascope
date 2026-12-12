@@ -1,8 +1,8 @@
-import { CheckCircle2, Clock, Loader2, Megaphone, Trash2, X, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock, Loader2, Megaphone, RotateCcw, Trash2, X, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { DATA_CATEGORIES, getCategory } from '../data/mockData';
-import { deleteListing, fetchMyListings, submitListing } from '../lib/api';
+import { deleteListing, fetchMyListings, resubmitListing, submitListing } from '../lib/api';
 import { fmtPrice } from '../lib/format';
 import { normalize } from '../lib/searchEngine';
 import type { DataCategoryId, Item, ListingStatus, SessionUser } from '../types';
@@ -79,6 +79,23 @@ function toItem(d: Draft): Item {
   };
 }
 
+/** Mövcud elanı forma sahələrinə çevirir (rədd edilmiş elanı düzəltmək üçün). */
+function fromItem(item: Item): Draft {
+  return {
+    category: item.category as DataCategoryId,
+    title: item.title,
+    subtitle: item.subtitle ?? '',
+    brand: item.brand ?? '',
+    price: String(item.price),
+    city: item.city,
+    deal: item.deal ?? '',
+    rooms: item.rooms ? String(item.rooms) : '',
+    specs: item.specs.map((s) => `${s.label}: ${s.value}`).join('\n'),
+    contact: item.contact ?? '',
+    image: item.image ?? '',
+  };
+}
+
 const STATUS: Record<ListingStatus, { label: string; className: string; icon: typeof Clock }> = {
   pending: { label: 'Yoxlamada', className: 'text-amber-300 border-amber-300/40 bg-amber-300/10', icon: Clock },
   approved: { label: 'Saytda görünür', className: 'text-good border-good/40 bg-good/10', icon: CheckCircle2 },
@@ -95,7 +112,19 @@ export function StatusBadge({ status }: { status: ListingStatus }) {
   );
 }
 
-function MyListings({ user, version, onToast, onChanged }: { user: SessionUser; version: number; onToast: (t: string) => void; onChanged: () => Promise<void> }) {
+function MyListings({
+  user,
+  version,
+  onToast,
+  onChanged,
+  onEdit,
+}: {
+  user: SessionUser;
+  version: number;
+  onToast: (t: string) => void;
+  onChanged: () => Promise<void>;
+  onEdit: (item: Item) => void;
+}) {
   const [items, setItems] = useState<Item[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -145,8 +174,13 @@ function MyListings({ user, version, onToast, onChanged }: { user: SessionUser; 
               {fmtPrice(item)} · {getCategory(item.category)?.name} · {item.city}
             </p>
             {item.status && (
-              <div className="mt-1">
+              <div className="mt-1 flex flex-wrap items-center gap-2">
                 <StatusBadge status={item.status} />
+                {item.status === 'rejected' && (
+                  <button type="button" className="inline-flex items-center gap-1 text-[11px] text-sky2 hover:text-white" onClick={() => onEdit(item)}>
+                    <RotateCcw size={12} /> Düzəlt və yenidən göndər
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -187,6 +221,8 @@ export function SubmitListingModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
+  // Düzəldilən rədd edilmiş elan; null olanda forma yeni elan üçündür
+  const [editing, setEditing] = useState<Item | null>(null);
   const meta = getCategory(d.category);
   const set = (key: keyof Draft) => (e: { target: { value: string } }) => setD((x) => ({ ...x, [key]: e.target.value }));
 
@@ -208,8 +244,14 @@ export function SubmitListingModal({
     setBusy(true);
     setError(null);
     try {
-      await submitListing(toItem(d), user.id);
-      onToast('Elanınız göndərildi. Admin yoxlayandan sonra saytda görünəcək.');
+      if (editing) {
+        await resubmitListing(editing.id, { ...toItem(d), id: editing.id, hue: editing.hue }, user.id);
+        onToast('Elanınız yenidən yoxlamaya göndərildi. Admin yoxlayandan sonra saytda görünəcək.');
+        setEditing(null);
+      } else {
+        await submitListing(toItem(d), user.id);
+        onToast('Elanınız göndərildi. Admin yoxlayandan sonra saytda görünəcək.');
+      }
       setD({ ...EMPTY, category: d.category, city: d.city, contact: d.contact });
       setVersion((v) => v + 1);
       setTab('mine');
@@ -218,6 +260,19 @@ export function SubmitListingModal({
     } finally {
       setBusy(false);
     }
+  };
+
+  const startEdit = (item: Item) => {
+    setEditing(item);
+    setD(fromItem(item));
+    setError(null);
+    setTab('new');
+  };
+
+  const cancelEdit = () => {
+    setEditing(null);
+    setD(EMPTY);
+    setError(null);
   };
 
   return (
@@ -235,7 +290,7 @@ export function SubmitListingModal({
         <nav className="flex gap-1 border-b border-line px-5 py-2" role="tablist">
           {(
             [
-              ['new', 'Yeni elan'],
+              ['new', editing ? 'Elanı düzəlt' : 'Yeni elan'],
               ['mine', 'Mənim elanlarım'],
             ] as const
           ).map(([id, label]) => (
@@ -254,11 +309,21 @@ export function SubmitListingModal({
 
         {tab === 'mine' ? (
           <div className="scroll-thin flex-1 overflow-y-auto">
-            <MyListings user={user} version={version} onToast={onToast} onChanged={onChanged} />
+            <MyListings user={user} version={version} onToast={onToast} onChanged={onChanged} onEdit={startEdit} />
           </div>
         ) : (
           <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
             <div className="scroll-thin grid flex-1 gap-4 overflow-y-auto px-5 py-5 sm:grid-cols-2">
+              {editing && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-300/40 bg-rose-300/10 px-3 py-2 text-xs leading-relaxed text-rose-100 sm:col-span-2">
+                  <span>
+                    Rədd edilmiş “{editing.title}” elanını düzəldirsiniz. Göndərəndən sonra elan yenidən yoxlamaya düşəcək.
+                  </span>
+                  <button type="button" className="text-slate-300 underline hover:text-white" onClick={cancelEdit} disabled={busy}>
+                    Yeni elana keç
+                  </button>
+                </div>
+              )}
               <p className="rounded-xl border border-line bg-white/[0.02] px-3 py-2 text-xs leading-relaxed text-slate-400 sm:col-span-2">
                 Elanınız əvvəlcə admin tərəfindən yoxlanılır, təsdiqlənəndən sonra saytda hamıya görünür. Yalnız öz malınız və ya xidmətiniz haqqında, düzgün məlumatla
                 elan yerləşdirin.
@@ -318,7 +383,7 @@ export function SubmitListingModal({
               )}
               <button type="submit" className="btn-primary" disabled={busy}>
                 {busy && <Loader2 size={16} className="animate-spin" />}
-                Yoxlamaya göndər
+                {editing ? 'Yenidən yoxlamaya göndər' : 'Yoxlamaya göndər'}
               </button>
               <button type="button" className="btn-ghost" onClick={onClose} disabled={busy}>
                 Ləğv et

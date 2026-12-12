@@ -208,6 +208,21 @@ export async function submitListing(item: Item, userId: string): Promise<void> {
     );
 }
 
+/**
+ * Rədd edilmiş elanı düzəldilmiş məlumatla yenidən yoxlamaya göndərir (upgrade-v13.sql).
+ * Elanın id-si və sahibi dəyişmir, statusu yenidən "pending" olur.
+ */
+export async function resubmitListing(id: string, item: Item, userId: string): Promise<void> {
+  if (!supabase) throw new Error('Baza qoşulmayıb');
+  const { id: _ignored, ...fields } = itemToRow(item);
+  const row = { ...fields, source: 'user', owner_id: userId, status: 'pending' };
+  const { data, error } = await supabase.from('listings').update(row).eq('id', id).eq('owner_id', userId).eq('status', 'rejected').select('id');
+  if (error) throw new Error(friendly(error.message));
+  // RLS icazə verməyəndə Supabase xəta yox, boş nəticə qaytarır
+  if (!data?.length)
+    throw new Error('Yenidən göndərmək alınmadı: elan artıq rədd edilmiş vəziyyətdə deyil, hesabınız bloklanıb və ya supabase/upgrade-v13.sql işə salınmayıb.');
+}
+
 /** İstifadəçinin öz elanları (bütün statuslarla), yenidən köhnəyə. */
 export async function fetchMyListings(userId: string): Promise<Item[]> {
   if (!supabase) return [];
