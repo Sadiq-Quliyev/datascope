@@ -193,6 +193,13 @@ export async function fetchTermCategories(terms: string[]): Promise<CategoryId[]
   return strList(await callRpc('search_categories', { p_terms: terms })) as CategoryId[];
 }
 
+/** Elanın bütün şəkilləri (upgrade-v15.sql). Hələ yığılmayıbsa, boş siyahı */
+export async function fetchPhotos(itemId: string): Promise<string[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.from('listing_photos').select('urls').eq('item_id', itemId).maybeSingle();
+  return error ? [] : strList((data as Row | null)?.urls).filter((u) => /^https:\/\//i.test(u));
+}
+
 /** Elanları id-lərinə görə yükləyir (seçilmişlər, müqayisə, söhbət) */
 export async function fetchItemsByIds(ids: string[]): Promise<Item[]> {
   if (!supabase) return [];

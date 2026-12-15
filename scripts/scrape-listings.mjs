@@ -6,7 +6,7 @@
  *             npm run scrape -- fayl.csv  → başqa fayl adı
  *
  * Yalnız elanın özü haqqında məlumat götürülür: başlıq, qiymət, şəhər, əsas göstəricilər,
- * orijinal elanın linki və əsas şəklinin linki. Satıcının adı, telefonu və təsviri GÖTÜRÜLMÜR.
+ * orijinal elanın linki və şəkillərinin linkləri. Satıcının adı, telefonu və təsviri GÖTÜRÜLMÜR.
  * scripts/sync-listings.ts bu fayldakı scrapeAll()-dan istifadə edib bazanı avtomatik yeniləyir.
  * Saytları yükləməmək üçün sorğular arasında fasilə var. Elanlar tez köhnəlir:
  * faylı yükləməzdən əvvəl yenidən işə salın.
@@ -180,6 +180,7 @@ async function bina(limit = 40) {
       açar_sözlər: ['bina.az', item.hasMortgage && 'ipoteka', item.hasRepair && 'təmirli'].filter(Boolean).join(', '),
       mənbə_link: `https://bina.az/items/${item.id}`,
       şəkil_link: item.photos?.[0]?.f660x496 ?? item.photos?.[0]?.full ?? '',
+      şəkillər: (item.photos ?? []).map((p) => p.full ?? p.f660x496),
       id: `bina-${item.id}`,
     });
   }
@@ -274,6 +275,7 @@ async function lalafo(alias, kateqoriya, { filter, exclude, limit = 30 } = {}) {
       açar_sözlər: ['lalafo.az', ad.ad_label?.toLowerCase()].filter(Boolean).join(', '),
       mənbə_link: `https://lalafo.az${ad.url}`,
       şəkil_link: (ad.images?.find((i) => i.is_main) ?? ad.images?.[0])?.thumbnail_url ?? '',
+      şəkillər: (ad.images ?? []).map((i) => i.original_url ?? i.thumbnail_url),
       id: `lalafo-${ad.id}`,
     });
     if (out.length >= limit) break;
@@ -641,12 +643,42 @@ const GONE_TEXT = [
   /tədbir (bitib|başa çatıb)|satış (bitib|dayandırılıb)/i,
 ];
 
+/** Elan səhifəsindəki bütün şəkillərin tam ölçülü linkləri. Yalnız şəkilləri səhifədən oxuna bilən saytlar üçün */
+const PHOTOS = {
+  'tap.az': (html) => {
+    const ads = Object.entries(nextData(html)?.props?.pageProps?.apolloState ?? {}).filter(([k, v]) => k.startsWith('Ad:') && Array.isArray(v.photos));
+    return ads[0]?.[1].photos.map((p) => p.url) ?? [];
+  },
+  // Tam ölçülü linklər yalnız elanın öz qalereyasındadır; kiçik ölçülərdə oxşar elanların şəkilləri də var
+  'turbo.az': (html) => html.match(/https:\/\/turbo\.azstatic\.com\/uploads\/full\/[^"'&)\s]+/g) ?? [],
+  'promusic.az': (html) => (nextData(html)?.props?.pageProps?.productData?.data?.images ?? []).map((p) => p.url),
+};
+const MAX_PHOTOS = 30;
+
+/** Təkrarları və səhv linkləri atır */
+export const cleanPhotos = (urls) => [...new Set(urls.filter((u) => /^https:\/\/\S+$/.test(u ?? '')))].slice(0, MAX_PHOTOS);
+
+export const hasPhotoPage = (url) => new URL(url).host in PHOTOS;
+export const isBlocked = (url) => blocked.has(new URL(url).host);
+
 /**
- * Elanın öz səhifəsini açır: 'gone' (silinib/satılıb), 'alive' (hələ var) və ya 'unknown'
- * (sayt cavab vermədi, blokladı və s. — belə elanlara toxunulmur).
+ * Elanın öz səhifəsini açır. state: 'gone' (silinib/satılıb), 'alive' (hələ var) və ya 'unknown'
+ * (sayt cavab vermədi, blokladı və s. — belə elanlara toxunulmur). photos: səhifədəki şəkillər.
  */
 export async function checkListing(url) {
   const { host } = new URL(url);
+  const page = await openListing(url, host);
+  if (typeof page === 'string') return { state: page, photos: [] };
+  let photos = [];
+  try {
+    photos = cleanPhotos(PHOTOS[host]?.(page.html) ?? []);
+  } catch {
+    // səhifənin quruluşu dəyişib: elan qalır, şəkilsiz
+  }
+  return { state: 'alive', photos };
+}
+
+async function openListing(url, host) {
   if (blocked.has(host)) return 'unknown';
   await sleep(delayFor(host));
   let res;
@@ -666,5 +698,5 @@ export async function checkListing(url) {
   }
   if (!res.ok) return 'unknown';
   const html = await res.text();
-  return GONE_TEXT.some((re) => re.test(html)) ? 'gone' : 'alive';
+  return GONE_TEXT.some((re) => re.test(html)) ? 'gone' : { html };
 }
