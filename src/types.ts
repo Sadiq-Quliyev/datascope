@@ -101,7 +101,10 @@ export interface Filters {
   deal?: 'rent' | 'sale';
   rooms?: number;
   lowFuel?: boolean;
+  /** Yalnız yaxşı reytinqi olanlar ("müsbət rəyli") */
   positive?: boolean;
+  /** Yaxşılar əvvəldə ("ən yaxşı"): sıralamadır, elan gizlətmir */
+  bestFirst?: boolean;
   /** Minimum reytinq (0–5) */
   minRating?: number;
   /** Minimum AI etibarlılıq balı (0–100) */

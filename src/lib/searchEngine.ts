@@ -97,10 +97,10 @@ const LOW_FUEL = makeMatcher([
   'qənaət', 'az yanacaq', 'az sərf', 'az yandır', 'econom', 'fuel efficient', 'low fuel', 'low consumption',
   'эконом', 'малый расход', 'низкий расход', 'мало расход',
 ]);
-const POSITIVE = makeMatcher([
-  'müsbət', 'etibarlı', 'yaxşı rəy', 'ən yaxşı', 'yüksək reytinq', 'keyfiyyətli', 'reliable', '=best', 'top rated',
-  'good review', 'надежн', 'надёжн', 'лучш', 'качествен',
-]);
+/** Reytinq açıq istənilir: reytinqi olmayan elanlar göstərilmir */
+const POSITIVE = makeMatcher(['müsbət', 'yaxşı rəy', 'yüksək reytinq', 'top rated', 'good review', 'положительн', 'хорошие отзыв', 'высокий рейтинг']);
+/** Ümumi "yaxşısını göstər": toplanan elanların çoxunda reytinq yoxdur, ona görə süzgəc yox, sıralamadır */
+const BEST = makeMatcher(['ən yaxşı', 'etibarlı', 'keyfiyyətli', 'reliable', '=best', 'надежн', 'надёжн', 'лучш', 'качествен']);
 const CHEAP = makeMatcher(['ucuz', 'sərfəli', 'büdcə', 'cheap', 'budget', 'affordable', 'дешев', 'дешёв', 'недорог', 'бюджет']);
 const MIN_WORDS = makeMatcher(['baha', 'yuxarı', '=artıq', 'dən çox', '=over', 'above', 'more than', 'at least', '=от', 'дороже', 'выше', 'больше']);
 const MAX_WORDS = makeMatcher(['ucuz', 'qədər', 'aşağı', 'kimi', 'under', 'below', 'up to', 'less', '=max', '=до', 'дешевле', 'ниже', 'меньше']);
@@ -320,9 +320,13 @@ export function parseQuery(query: string, fallbackCategory: CategoryId | null = 
 
   if (LOW_FUEL(norm, tokens)) filters.lowFuel = true;
   if (POSITIVE(norm, tokens)) filters.positive = true;
+  if (BEST(norm, tokens)) filters.bestFirst = true;
   if (CHEAP(norm, tokens) && prices.length === 0) filters.cheapFirst = true;
 
   filters.terms = extractTerms(norm, tokens);
+  // "restoran", "avtomobil" bölmənin öz adıdır, elanların adında yazılmır: bölmə seçilibsə açar söz deyil.
+  // "noutbuk" və "gitara" isə qalır, çünki həmin bölmələrdə başqa məhsullar da var
+  if (cat && (cat.id === 'restaurants' || cat.id === 'cars')) filters.terms = filters.terms.filter((t) => !cat.match(t, [t]));
 
   // Kateqoriya açıq yazılmayıbsa, kontekstdən çıxarılır
   if (!filters.category) {
@@ -341,7 +345,7 @@ export function parseQuery(query: string, fallbackCategory: CategoryId | null = 
 
   const understood = Boolean(
     filters.category || filters.city || filters.maxPrice || filters.minPrice || filters.terms.length ||
-      filters.positive || filters.cheapFirst,
+      filters.positive || filters.bestFirst || filters.cheapFirst,
   );
   if (!filters.category && fallbackCategory && understood) filters.category = fallbackCategory;
 
@@ -388,7 +392,8 @@ export function matchScore(item: Item): number {
 export function runSearch(filters: Filters): Item[] {
   const found = ITEMS.filter((i) => matches(i, filters));
   if (filters.cheapFirst) return found.sort((a, b) => a.price - b.price || matchScore(b) - matchScore(a));
-  return found.sort((a, b) => matchScore(b) - matchScore(a) || b.rating - a.rating);
+  const tier = (i: Item) => (!filters.bestFirst ? 0 : i.rating >= POSITIVE_RATING ? 2 : i.rating > 0 ? 0 : 1);
+  return found.sort((a, b) => tier(b) - tier(a) || matchScore(b) - matchScore(a) || b.rating - a.rating);
 }
 
 /** Nəticələr tək kateqoriyadandırsa onun təsviri, qarışıqdırsa null. */
@@ -419,6 +424,7 @@ export function chipsFor(f: Filters): FilterChip[] {
   if (f.rooms) chips.push({ key: 'rooms', label: `${t('Otaq sayı')}: ${f.rooms}` });
   if (f.lowFuel) chips.push({ key: 'lowFuel', label: t('Yanacaq sərfiyyatı: Az') });
   if (f.positive) chips.push({ key: 'positive', label: t('Reytinq: Müsbət') });
+  if (f.bestFirst && !f.cheapFirst) chips.push({ key: 'bestFirst', label: t('Sıralama: Əvvəlcə ən yaxşı') });
   if (f.minRating) chips.push({ key: 'minRating', label: `${t('Reytinq')}: ${t('{n}★ və yuxarı', { n: f.minRating })}` });
   if (f.minReliability) chips.push({ key: 'minReliability', label: `${t('Etibarlılıq')}: ${f.minReliability}+` });
   if (f.cheapFirst) chips.push({ key: 'cheapFirst', label: t('Sıralama: Əvvəlcə ucuz') });
@@ -440,6 +446,7 @@ export function removeChip(f: Filters, key: string): Filters {
   else if (key === 'rooms') delete next.rooms;
   else if (key === 'lowFuel') delete next.lowFuel;
   else if (key === 'positive') delete next.positive;
+  else if (key === 'bestFirst') delete next.bestFirst;
   else if (key === 'minRating') delete next.minRating;
   else if (key === 'minReliability') delete next.minReliability;
   else if (key === 'cheapFirst') delete next.cheapFirst;
@@ -541,7 +548,7 @@ function isQueryFiller(word: string): boolean {
 const QUERY_MATCHERS = [
   ...CATEGORY_MATCHERS.map((c) => c.match),
   ...CITY_MATCHERS.map((c) => c.match),
-  RENT, SALE, LOW_FUEL, POSITIVE, CHEAP, MIN_WORDS, MAX_WORDS,
+  RENT, SALE, LOW_FUEL, POSITIVE, BEST, CHEAP, MIN_WORDS, MAX_WORDS,
 ];
 // "=" ilə başlayan ləqəb yalnız tam söz kimi sayılır ("=mers" → "mersedes" deyil)
 const ALIAS_STEMS = TERM_ALIASES.map(([a]) => ({ exact: a.startsWith('='), value: normalize(a.replace(/^=/, '')) })).filter((a) => !a.value.includes(' '));
@@ -718,7 +725,7 @@ function answerCore(question: string, ctx: ChatContext, lang: QueryLang): ChatAn
   } else {
     if (!f.category && parsed.understood) f.category = ctx.category;
     // "ən yaxşı" tipli suallar süzgəc deyil, sıralama niyyətidir
-    pool = runSearch({ ...f, positive: undefined });
+    pool = runSearch({ ...f, positive: undefined, bestFirst: undefined });
   }
 
   const cat = getCategory(f.category);

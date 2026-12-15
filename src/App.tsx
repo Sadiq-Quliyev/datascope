@@ -334,7 +334,7 @@ export default function App() {
     setQuery(text);
     setLang(parsed.lang);
     setUnderstood(parsed.understood);
-    setFilters(settings.cheapFirst && parsed.filters.cheapFirst === undefined ? { ...parsed.filters, cheapFirst: true } : parsed.filters);
+    setFilters(settings.cheapFirst && parsed.filters.cheapFirst === undefined && !parsed.filters.bestFirst ? { ...parsed.filters, cheapFirst: true } : parsed.filters);
     if (settings.saveHistory) setRecent((list) => [text, ...list.filter((q) => q !== text)].slice(0, 6));
     navigate('search');
   };
