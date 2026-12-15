@@ -260,12 +260,6 @@ export function SettingsModal(p: Props) {
           </Section>
 
           <Section icon={<Search size={14} />} title={t('Axtarış və elanlar')}>
-            <Toggle
-              label={t('Elana toxunanda orijinal saytı aç')}
-              hint={t('turbo.az, bina.az, tap.az və s. Söndürsəniz, əvvəlcə elanın ətraflı pəncərəsi açılır.')}
-              checked={s.openSource}
-              onChange={(v) => onChange({ openSource: v })}
-            />
             <Toggle label={t('Nəticələri əvvəlcə ucuzdan göstər')} hint={t('Yeni axtarışlarda və kateqoriya açanda.')} checked={s.cheapFirst} onChange={(v) => onChange({ cheapFirst: v })} />
           </Section>
 

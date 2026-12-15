@@ -559,6 +559,19 @@ export default function App() {
   const activeCategory = getCategory(filters.category)?.id ?? null;
   const openItem = openId ? getItem(openId) : undefined;
 
+  // Telefonda "geri" düyməsi saytdan çıxarmasın, yalnız açıq elanı bağlasın
+  const detailOpen = Boolean(openItem);
+  useEffect(() => {
+    if (!detailOpen) return;
+    const onBack = () => setOpenId(null);
+    window.history.pushState({ detail: true }, '');
+    window.addEventListener('popstate', onBack);
+    return () => {
+      window.removeEventListener('popstate', onBack);
+      if ((window.history.state as { detail?: boolean } | null)?.detail) window.history.back();
+    };
+  }, [detailOpen]);
+
   return (
     <SettingsContext.Provider value={settings}>
     <OpenItemContext.Provider value={setOpenId}>

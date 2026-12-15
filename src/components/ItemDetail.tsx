@@ -1,4 +1,4 @@
-import { BellRing, Check, ExternalLink, Heart, Loader2, MapPin, Phone, Scale, ShieldCheck, Star, ThumbsDown, ThumbsUp, Trash2, UserRound, X } from 'lucide-react';
+import { BellRing, Check, ExternalLink, Heart, Loader2, MapPin, Phone, Scale, ShieldCheck, ShoppingCart, Star, ThumbsDown, ThumbsUp, Trash2, UserRound, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { getCategory } from '../data/mockData';
@@ -152,8 +152,9 @@ export function ItemDetail(p: Props) {
         aria-modal="true"
         aria-labelledby="item-detail-title"
         onClick={(e) => e.stopPropagation()}
-        className="card scroll-thin max-h-[94dvh] w-full max-w-3xl animate-rise overflow-y-auto rounded-b-none shadow-2xl sm:rounded-2xl"
+        className="card flex max-h-[94dvh] w-full max-w-3xl animate-rise flex-col overflow-hidden rounded-b-none shadow-2xl sm:rounded-2xl"
       >
+        <div className="scroll-thin min-h-0 flex-1 overflow-y-auto">
         <div className="relative h-40 sm:h-52">
           <ItemArt item={item} className="h-full w-full" />
           <button type="button" onClick={p.onClose} aria-label={t('Bağla')} className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full border border-white/15 bg-night/70 text-slate-200 backdrop-blur hover:text-white">
@@ -188,9 +189,9 @@ export function ItemDetail(p: Props) {
                   </span>
                 )}
                 {item.sourceUrl && (
-                  <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sky2 hover:underline">
-                    <ExternalLink size={12} /> {t('Mənbə')}: {hostOf(item.sourceUrl)}
-                  </a>
+                  <span>
+                    {t('Mənbə')}: {hostOf(item.sourceUrl)}
+                  </span>
                 )}
                 {item.ownerId && (
                   <span className="inline-flex items-center gap-1 text-slate-300">
@@ -221,11 +222,6 @@ export function ItemDetail(p: Props) {
             <div className="w-full sm:w-auto sm:text-right">
               <div className="num text-2xl font-bold text-white">{fmtPrice(item)}</div>
               <div className="mt-2 flex gap-2 sm:justify-end">
-                {item.sourceUrl && (
-                  <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="btn-primary !py-1.5 text-xs">
-                    <ExternalLink size={14} /> {t('{site}-da aç', { site: hostOf(item.sourceUrl) })}
-                  </a>
-                )}
                 <button
                   type="button"
                   onClick={() => p.onToggleFavorite(item.id)}
@@ -329,6 +325,23 @@ export function ItemDetail(p: Props) {
             )}
           </section>
         </div>
+        </div>
+
+        {item.sourceUrl && (
+          <footer className="flex items-center gap-4 border-t border-line p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">
+            <div className="num shrink-0 text-lg font-bold text-white">{fmtPrice(item)}</div>
+            <a
+              href={item.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={t('{site} saytında aç', { site: hostOf(item.sourceUrl) })}
+              className="btn-primary ml-auto flex-1 sm:flex-none sm:px-10"
+            >
+              <ShoppingCart size={17} /> {item.category === 'jobs' ? t('Müraciət et') : t('Alış-veriş et')}
+              <ExternalLink size={14} className="opacity-70" />
+            </a>
+          </footer>
+        )}
       </article>
     </div>
   );
