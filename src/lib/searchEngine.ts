@@ -67,7 +67,7 @@ const CATEGORY_KEYWORDS: Record<CategoryId, string[]> = {
     'квартир', '=дом', 'дома', 'недвижим', 'жиль',
   ],
   electronics: ['noutbuk', 'laptop', 'notebook', 'kompüter', 'elektronika', 'electronics', 'ноутбук', 'лэптоп', 'техник', 'macbook', 'макбук'],
-  guitars: ['gitar', 'guitar', 'гитар'],
+  guitars: ['gitar', 'guitar', 'гитар', 'musiqi alət', 'musical instrument', 'музыкальные инструмент', 'музыкальный инструмент'],
   games: ['video oyun', 'videooyun', 'video game', 'videogame', 'видеоигр', 'playstation', '=ps5'],
   movies: ['film', 'serial', 'movie', 'kino', 'фильм', 'сериал'],
   clothing: ['geyim', 'paltar', 'clothes', 'clothing', 'одежд'],

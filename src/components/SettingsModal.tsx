@@ -247,32 +247,15 @@ export function SettingsModal(p: Props) {
           </Section>
 
           <Section icon={<MapPin size={14} />} title={t('Məkan')}>
-            <div className="grid grid-cols-2 gap-2">
-              <label className="grid gap-1 text-xs text-slate-400">
-                {t('Ölkə')}
-                <select
-                  value={s.country}
-                  onChange={(e) => {
-                    const country = e.target.value;
-                    onChange({ country, city: COUNTRIES.find((c) => c.name === country)?.cities[0] ?? s.city });
-                  }}
-                  className="field"
-                >
-                  {COUNTRIES.map((c) => (
-                    <option key={c.name} value={c.name}>{t(c.name)}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="grid gap-1 text-xs text-slate-400">
-                {t('Şəhər')}
-                <select value={s.city} onChange={(e) => onChange({ city: e.target.value })} className="field">
-                  <option value="">{t('Hamısı')}</option>
-                  {cities.map((c) => (
-                    <option key={c} value={c}>{t(c)}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
+            <label className="grid gap-1 text-xs text-slate-400">
+              {t('Şəhər')}
+              <select value={s.city} onChange={(e) => onChange({ city: e.target.value })} className="field">
+                <option value="">{t('Hamısı')}</option>
+                {cities.map((c) => (
+                  <option key={c} value={c}>{t(c)}</option>
+                ))}
+              </select>
+            </label>
             <p className="text-xs text-slate-500">{t('Sayt açılanda bu şəhər seçilir. Yuxarıdakı şəhər seçimi də burada yadda qalır.')}</p>
           </Section>
 

@@ -8,15 +8,15 @@ import type { CategoryId, QueryLang } from '../types';
 const CATEGORY_NAMES: Record<QueryLang, Record<CategoryId, string>> = {
   az: {
     cars: 'Avtomobillər', realestate: 'Evlər və daşınmaz əmlak', games: 'Video oyunlar', movies: 'Filmlər və əyləncə', clothing: 'Geyim',
-    electronics: 'Elektronika və texnologiya', jobs: 'İş elanları', restaurants: 'Restoranlar', travel: 'Muzeylər və tarixi yerlər', guitars: 'Gitaralar',
+    electronics: 'Elektronika və texnologiya', jobs: 'İş elanları', restaurants: 'Restoranlar', travel: 'Muzeylər və tarixi yerlər', guitars: 'Musiqi alətləri',
   },
   en: {
     cars: 'Cars', realestate: 'Real estate', games: 'Video games', movies: 'Movies and entertainment', clothing: 'Clothing',
-    electronics: 'Electronics', jobs: 'Jobs', restaurants: 'Restaurants', travel: 'Museums & historic sites', guitars: 'Guitars',
+    electronics: 'Electronics', jobs: 'Jobs', restaurants: 'Restaurants', travel: 'Museums & historic sites', guitars: 'Musical instruments',
   },
   ru: {
     cars: 'Автомобили', realestate: 'Недвижимость', games: 'Видеоигры', movies: 'Кино и развлечения', clothing: 'Одежда',
-    electronics: 'Электроника', jobs: 'Вакансии', restaurants: 'Рестораны', travel: 'Музеи и исторические места', guitars: 'Гитары',
+    electronics: 'Электроника', jobs: 'Вакансии', restaurants: 'Рестораны', travel: 'Музеи и исторические места', guitars: 'Музыкальные инструменты',
   },
 };
 
