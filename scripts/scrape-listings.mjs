@@ -34,7 +34,9 @@ async function get(url) {
   const { host } = new URL(url);
   if (blocked.has(host)) throw new Error(`${host} sorğuları bloklayıb, bu dəfə ötürülür`);
   await sleep(DELAY_MS);
-  const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { 'User-Agent': UA, 'Accept-Language': 'az,en;q=0.8' } });
+  const load = () => fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { 'User-Agent': UA, 'Accept-Language': 'az,en;q=0.8' } });
+  // Yalnız şəbəkə xətasında bir dəfə təkrar cəhd; saytın cavabı (403 və s.) təkrarlanmır
+  const res = await load().catch(() => sleep(5000).then(load));
   noteBlock(url, res.status);
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
   return res.text();
@@ -169,19 +171,22 @@ async function bina(limit = 40) {
 }
 
 /** tap.az: elanlar səhifənin Apollo keşindədir */
-async function tap(path, kateqoriya, { filter, exclude, limit = 30 } = {}) {
+async function tap(path, kateqoriya, { filter, exclude, minPrice = 0, limit = 30 } = {}) {
   const apollo = nextData(await get(`https://tap.az${path}`))?.props?.pageProps?.apolloState ?? {};
   const out = [];
   for (const [key, ad] of Object.entries(apollo)) {
     if (!key.startsWith('Ad:') || ad.status !== 'APPROVED' || !ad.price || !ad.title) continue;
     if (filter && !filter.test(ad.title)) continue;
     if (exclude && exclude.test(ad.title)) continue;
+    if (ad.price < minPrice) continue;
     const sub = ad.path.split('/')[3] ?? '';
+    const year = kateqoriya === 'Avtomobil' ? ad.title.match(/,\s*(\d{4}) il/)?.[1] : '';
     out.push({
       kateqoriya,
       başlıq: ad.title,
       qısa_təsvir: `tap.az · ${sub.replace(/-/g, ' ')}`,
-      brend: '',
+      brend: kateqoriya === 'Avtomobil' ? makeOf(ad.title) : '',
+      xüsusiyyətlər: year ? `İl: ${year}` : '',
       qiymət: ad.price,
       şəhər: ad.region ?? '',
       açar_sözlər: ['tap.az', sub.replace(/-/g, ' ')].filter(Boolean).join(', '),
@@ -192,6 +197,45 @@ async function tap(path, kateqoriya, { filter, exclude, limit = 30 } = {}) {
     if (out.length >= limit) break;
   }
   return out;
+}
+
+/**
+ * tap.az bölməsində söz üzrə axtarış: hər söz bir sorğu və 30-a qədər elandır.
+ * Belə səhifələr tap.az-ın öz sitemap-ındadır (suggestions.xml); robots.txt-nin qadağan etdiyi "/new" işlədilmir.
+ */
+async function tapWords(path, kateqoriya, words, options = {}) {
+  const out = new Map();
+  for (const word of words) {
+    let found;
+    try {
+      found = await tap(`${path}?${new URLSearchParams({ 'q[keywords]': word })}`, kateqoriya, options);
+    } catch (err) {
+      if (out.size === 0) throw err;
+      break; // əvvəlki sözlərlə toplananlar itməsin
+    }
+    for (const row of found) out.set(row.id, row);
+  }
+  return [...out.values()];
+}
+
+/** tap.az əmlak: kirayə/satış, otaq sayı və sahə başlıqda yazılır ("2-otaqlı yeni tikili kirayə verilir, ..., 100 m²") */
+async function tapHomes(path) {
+  const rows = await tap(path, 'Əmlak');
+  return rows
+    .map((row) => {
+      const rent = /kirayə|icarə/i.test(row.başlıq);
+      return {
+        ...row,
+        elan_növü: rent ? 'kirayə' : 'satılır',
+        otaq: row.başlıq.match(/(\d+)-otaqlı/)?.[1] ?? '',
+        göstərici: row.başlıq.match(/(\d+(?:[.,]\d+)?)\s*m²/)?.[1] ?? '',
+      };
+    })
+    // Saytda kirayə aylıq göstərilir: çox ucuz kirayə (xüsusən bağ evi) günlükdür, çox bahası isə səhvən belə yazılmış satışdır
+    .filter((row) => {
+      if (row.elan_növü === 'satılır') return row.qiymət >= 5000;
+      return row.qiymət >= (/bağ evi/i.test(row.başlıq) ? 500 : 200) && row.qiymət <= 30000;
+    });
 }
 
 /** lalafo.az: elanlar React Query keşindədir */
@@ -364,16 +408,27 @@ const NOT_PRODUCT = /alış|alışı|alisi|alıram|aliram|alırıq|aliriq|alın|
 /** Musiqi alətləri bölməsinə düşən, amma alət olmayan elanlar ("mikrofonlu nağara" alətdir, qalır) */
 const NOT_INSTRUMENT = new RegExp(`${NOT_PRODUCT.source}|mi[kc]r[oa](f|ph)on(?!lu)|konnektor|dayağ|tutaca|kalonka|dinamik|futlyar|çexol|mikser|mikşer|səs kart|işıqlar|tədbir|\\bd?dj|monitor|çanadan|smeçok|balıq dərisi|dərs|kurs|təmir`, 'i');
 /** Elektronika bölmələrindəki aksesuar və xidmətlər */
-const NOT_DEVICE = /çanta|backpack|cooler|soyuducu|xidmət|təmir|altlı[qğ]|kronşteyn|pult|kabel|çexol|üzlük|keyboard|klaviatura|pencil|stylus|qələm|ehtiyat|iptv|icarə|kiray/i;
+const NOT_DEVICE = /adapter|arxalıq|charger|çanta|backpack|cooler|soyuducu|xidmət|təmir|altlı[qğ]|kronşteyn|pult|kabel|çexol|üzlük|keyboard|klaviatura|pencil|stylus|qələm|ehtiyat|iptv|icarə|kiray/i;
 const TV = /televizor|\btv\b/i;
+const NOT_GAME = new RegExp(`${NOT_PRODUCT.source}|abun|servis|proşivka|balans|yazılma|hesab|təmir|plus deluxe|plus premium`, 'i');
 const CONSOLE = /ps ?[2-5]|playstation|xbox|nintendo|switch|steam deck|oyun disk|joystick|dualsense/i;
+
+/** Bundan az yazılan maaş günlükdür, saytda isə maaş aylıq göstərilir */
+const MIN_SALARY = 200;
 
 const JOBS = [
   ['turbo.az avtomobillər', () => turbo(8)],
   ['bina.az əmlak', () => bina(80)],
   ['tap.az avtomobillər', () => tap('/elanlar/neqliyyat/avtomobiller', 'Avtomobil')],
+  ['tap.az avtomobil markaları', () => tapWords('/elanlar/neqliyyat/avtomobiller', 'Avtomobil', ['mercedes', 'bmw', 'hyundai', 'toyota', 'kia', 'chevrolet', 'vaz'])],
+  ['tap.az mənzillər', () => tapHomes('/elanlar/dasinmaz-emlak/menziller')],
+  ['tap.az kirayə mənzillər', () => tapHomes('/elanlar/dasinmaz-emlak/menziller?q%5Bkeywords%5D=kiraye')],
+  ['tap.az həyət evləri', () => tapHomes('/elanlar/dasinmaz-emlak/heyet-evleri')],
+  ['tap.az obyekt və ofislər', () => tapHomes('/elanlar/dasinmaz-emlak/obyektler-ve-ofisler')],
   ['tap.az noutbuklar', () => tap('/elanlar/elektronika/noutbuklar', 'Elektronika', { exclude: NOT_DEVICE })],
+  ['tap.az noutbuk markaları', () => tapWords('/elanlar/elektronika/noutbuklar', 'Elektronika', ['lenovo', 'hp', 'asus', 'acer', 'macbook'], { exclude: NOT_DEVICE })],
   ['tap.az telefonlar', () => tap('/elanlar/elektronika/telefonlar', 'Elektronika')],
+  ['tap.az telefon markaları', () => tapWords('/elanlar/elektronika/telefonlar', 'Elektronika', ['iphone', 'samsung', 'xiaomi', 'honor'], { exclude: NOT_DEVICE })],
   ['tap.az planşetlər', () => tap('/elanlar/elektronika/plansetler', 'Elektronika', { exclude: NOT_DEVICE })],
   ['tap.az kompüterlər', () => tap('/elanlar/elektronika/komputerler', 'Elektronika', { exclude: NOT_DEVICE })],
   ['tap.az televizorlar', () => tap('/elanlar/elektronika/televizor-ve-aksesuarlar', 'Elektronika', { filter: TV, exclude: NOT_DEVICE })],
@@ -381,6 +436,7 @@ const JOBS = [
   ['tap.az smart saatlar', () => tap('/elanlar/elektronika/smart-saat-ve-qolbaqlar', 'Elektronika', { exclude: NOT_DEVICE })],
   ['lalafo.az noutbuklar', () => lalafo('kompyutery/noutbuklar', 'Elektronika', { limit: 10 })],
   ['tap.az musiqi alətləri', () => tap('/elanlar/hobbi-ve-asude/musiqi-aletleri', 'Musiqi alətləri', { exclude: NOT_INSTRUMENT })],
+  ['tap.az musiqi axtarışı', () => tapWords('/elanlar/hobbi-ve-asude/musiqi-aletleri', 'Musiqi alətləri', ['gitara', 'piano', 'sintezator', 'nagara', 'tar'], { exclude: NOT_INSTRUMENT })],
   ['lalafo.az musiqi alətləri', () => lalafo('muzykalnye-instrumenty', 'Musiqi alətləri', { exclude: NOT_INSTRUMENT })],
   ['lalafo.az gitara axtarışı', () => lalafo('q-gitara', 'Musiqi alətləri', { filter: GUITAR, exclude: NOT_PRODUCT })],
   ['lalafo.az piano axtarışı', () => lalafo('q-piano', 'Musiqi alətləri', { limit: 15, exclude: NOT_INSTRUMENT })],
@@ -390,9 +446,12 @@ const JOBS = [
   ['lalafo.az kamança axtarışı', () => lalafo('q-kamança', 'Musiqi alətləri', { filter: KAMANCHA, limit: 15, exclude: NOT_INSTRUMENT })],
   ['lalafo.az skripka axtarışı', () => lalafo('q-skripka', 'Musiqi alətləri', { filter: VIOLIN, limit: 15, exclude: NOT_INSTRUMENT })],
   ['lalafo.az oyun konsolları', () => lalafo('igrovye-pristavki', 'Oyun', { filter: CONSOLE, exclude: NOT_PRODUCT, limit: 25 })],
+  ['tap.az oyunlar', () => tapWords('/elanlar/elektronika/oyunlar-ve-programlar', 'Oyun', ['playstation', 'ps5', 'xbox', 'nintendo'], { filter: CONSOLE, exclude: NOT_GAME })],
   ['tap.az geyim', () => tap('/elanlar/sexsi-esyalar/geyim-ayaqqabilar', 'Geyim')],
+  ['tap.az geyim axtarışı', () => tapWords('/elanlar/sexsi-esyalar/geyim-ayaqqabilar', 'Geyim', ['ayaqqabi', 'kurtka', 'palto', 'kostyum', 'don'])],
   ['lalafo.az geyim', () => lalafo('muzhskaya-odezhda', 'Geyim', { limit: 10 })],
-  ['tap.az vakansiyalar', () => tap('/elanlar/is-elanlari/vakansiyalar', 'İş')],
+  ['tap.az vakansiyalar', () => tap('/elanlar/is-elanlari/vakansiyalar', 'İş', { minPrice: MIN_SALARY })],
+  ['tap.az vakansiya axtarışı', () => tapWords('/elanlar/is-elanlari/vakansiyalar', 'İş', ['satici', 'surucu', 'muhasib', 'operator', 'ofisiant'], { minPrice: MIN_SALARY })],
   ['lalafo.az vakansiyalar', () => lalafo('vacancii', 'İş', { limit: 15 })],
   ['iticket.az konsertlər', () => iticket('concerts', 'Film', { label: 'Konsert', limit: 15 })],
   ['iticket.az teatr', () => iticket('theatre', 'Film', { label: 'Teatr', limit: 10 })],
@@ -414,25 +473,28 @@ const sourceOf = (label) => label.split(/[.\s]/)[0];
 
 /**
  * Bütün mənbələrdən elanları toplayır.
- * failed: alınmayan və ya heç nə qaytarmayan mənbələr (sinxronizasiya onların köhnə elanlarını silmir).
+ * failed: heç bir bölməsindən elan gəlməyən və ya bizi bloklayan mənbələr (sinxronizasiya onların köhnə elanlarına toxunmur).
  */
 export async function scrapeAll(log = console.log) {
   const rows = [];
   const seen = new Set();
-  const failed = new Set();
+  const worked = new Set();
+  const refused = new Set();
   for (const [label, run] of JOBS) {
     try {
       // Eyni elan bir səhifədə iki dəfə ola bilər (VIP bölməsində və siyahıda)
       const found = (await run()).filter((r) => !seen.has(r.id) && seen.add(r.id));
       rows.push(...found);
-      if (found.length === 0) failed.add(sourceOf(label));
+      if (found.length) worked.add(sourceOf(label));
       log(`${found.length ? '✓' : '!'} ${label}: ${found.length}`);
     } catch (err) {
-      failed.add(sourceOf(label));
+      if (/HTTP (403|429)|bloklayıb/.test(err.message)) refused.add(sourceOf(label));
       log(`✗ ${label}: ${err.message}`);
     }
   }
-  return { rows, failed, sources: [...new Set(JOBS.map(([label]) => sourceOf(label)))] };
+  const sources = [...new Set(JOBS.map(([label]) => sourceOf(label)))];
+  const failed = new Set(sources.filter((s) => !worked.has(s) || refused.has(s)));
+  return { rows, failed, sources };
 }
 
 /** Admin panelinin "Cədvəldən yüklə" pəncərəsinin qəbul etdiyi CSV (Excel üçün BOM ilə) */
