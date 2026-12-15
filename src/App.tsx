@@ -32,6 +32,7 @@ import { setLang as setUiLang, t } from './lib/i18n';
 import type { Lang } from './lib/i18n';
 import { OpenItemContext } from './lib/itemContext';
 import { connectListings, ensureItems, isServerSearch, searchListings, understandQuery } from './lib/listingSource';
+import type { PreparedQuery } from './lib/listingSource';
 import { SettingsContext, applyTheme, loadSettings, saveSettings } from './lib/settings';
 import type { Settings } from './lib/settings';
 import { EMPTY_FILTERS, parseQuery, removeChip, toResult } from './lib/searchEngine';
@@ -230,7 +231,7 @@ export default function App() {
   // Nəticələr yalnız onları göstərən səhifədə yüklənir; elanlar yenilənəndə (dataVersion) təkrar axtarılır
   const needsResults = view === 'search' || view === 'compare';
   useEffect(() => {
-    if (!needsResults) return;
+    if (!needsResults || parsing) return; // sorğu təhlil olunur: nəticəni search() özü gətirir
     if (loadedFor.current?.filters === filters && loadedFor.current.version === dataVersion) return;
     let cancelled = false;
     setSearching(true);
@@ -250,7 +251,7 @@ export default function App() {
       cancelled = true;
       setSearching(false);
     };
-  }, [needsResults, filters, dataVersion, showToast]);
+  }, [needsResults, parsing, filters, dataVersion, showToast]);
 
   /** Nəticə siyahısını ən azı count elana qədər uzadır */
   const loadMore = async (count: number) => {
@@ -400,14 +401,21 @@ export default function App() {
     setSearchFixes([]);
     setParsing(true);
     navigate('search');
-    const { text, fixes, parsed } = await understandQuery(raw, fix).catch(() => ({ text: raw, fixes: [] as [string, string][], parsed: parseQuery(raw, null) }));
+    const found = await understandQuery(raw, { fix, limit: RESULTS_PAGE, cheapFirst: settings.cheapFirst }).catch(
+      (): PreparedQuery => ({ text: raw, fixes: [], parsed: parseQuery(raw, null) }),
+    );
+    const { text, fixes, parsed } = found;
     if (seq !== searchSeq.current) return; // bu arada başqa axtarış başlayıb
     setParsing(false);
     setSearchFixes(fixes);
     setQuery(text);
     setLang(parsed.lang);
     setUnderstood(parsed.understood);
-    setFilters(settings.cheapFirst && parsed.filters.cheapFirst === undefined && !parsed.filters.bestFirst ? { ...parsed.filters, cheapFirst: true } : parsed.filters);
+    setFilters(parsed.filters);
+    if (found.result) {
+      loadedFor.current = { filters: parsed.filters, version: dataVersion };
+      setResult(found.result);
+    }
     if (settings.saveHistory) setRecent((list) => [text, ...list.filter((q) => q !== text)].slice(0, 6));
   };
 

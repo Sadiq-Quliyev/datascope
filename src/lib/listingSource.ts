@@ -2,7 +2,7 @@ import { getItem, rememberItems, replaceItems, setServerStats } from '../data/mo
 import type { Filters, Item, ParsedQuery, SearchResult, SortKey } from '../types';
 import { fetchFacets, fetchItemsByIds, fetchListings, fetchSearch, fetchSearchMeta, fetchTermCategories, fetchVocab } from './api';
 import { scoreListings } from './reliability';
-import { correctTypos, mergeVocab, parseQuery, queryTerms, queryWords, rebuildIndex, runSearch, setTermCategories, toResult, useRemoteIndex } from './searchEngine';
+import { correctTypos, mergeVocab, parseQuery, queryWords, rebuildIndex, runSearch, setTermCategories, toResult, unresolvedTerms, useRemoteIndex } from './searchEngine';
 import type { ChatSearch } from './searchEngine';
 import { supabase } from './supabase';
 
@@ -29,6 +29,7 @@ export async function connectListings(): Promise<number> {
       server = true;
       replaceItems([]);
       missing.clear();
+      vocabLoads.clear();
       setServerStats(meta);
       useRemoteIndex();
       return total;
@@ -75,15 +76,48 @@ export async function facetCounts(filters: Filters): Promise<{ rating: Record<st
   return { rating: count(RATING_STEPS, 'minRating'), reliability: count(RELIABILITY_STEPS, 'minReliability') };
 }
 
+/** Sorğu → lüğətin yüklənməsi: eyni sorğunun sözləri bir dəfə gətirilir */
+const vocabLoads = new Map<string, Promise<void>>();
+
+function loadVocab(text: string): Promise<void> {
+  const { norm, tokens, forms } = queryWords(text);
+  if (!tokens.length) return Promise.resolve();
+  let load = vocabLoads.get(norm);
+  if (!load) {
+    load = fetchVocab(norm, tokens, forms).then(mergeVocab);
+    load.catch(() => vocabLoads.delete(norm));
+    vocabLoads.set(norm, load);
+  }
+  return load;
+}
+
+async function loadTermCategories(text: string): Promise<void> {
+  const terms = unresolvedTerms(text);
+  if (terms.length) setTermCategories(terms, await fetchTermCategories(terms));
+}
+
 /** Sorğunu təhlil etmək üçün lazım olan sözləri bazadan gətirir */
 async function prepare(text: string): Promise<void> {
   await ready;
   if (!server) return;
-  const { norm, tokens, forms } = queryWords(text);
-  if (!tokens.length) return;
-  mergeVocab(await fetchVocab(norm, tokens, forms));
-  const terms = queryTerms(text);
-  if (terms.length) setTermCategories(terms, await fetchTermCategories(terms));
+  await loadVocab(text);
+  await loadTermCategories(text);
+}
+
+let warmed = false;
+/**
+ * İstifadəçi yazarkən çağırılır: sözlər əvvəlcədən gətirilir ki, "Axtar" basılanda yalnız nəticələr gözlənilsin.
+ * Birinci dəfə axtarış funksiyalarına da yüngül sorğu gedir: brauzerin icazə yoxlaması (CORS) qabaqcadan bitir.
+ */
+export function warmQuery(text: string): void {
+  if (!server) return;
+  if (!warmed) {
+    warmed = true;
+    // offset > 0: baza ümumi sayları hesablamır
+    fetchSearch({ category: null, terms: [] }, 1, 1).catch(() => undefined);
+    fetchTermCategories([]).catch(() => undefined);
+  }
+  if (text.trim().length >= 3) loadVocab(text).catch(() => undefined);
 }
 
 export interface PreparedQuery {
@@ -91,14 +125,48 @@ export interface PreparedQuery {
   /** Düzəldilmiş sözlər: [yazılan, düzəldilmiş] */
   fixes: [string, string][];
   parsed: ParsedQuery;
+  /** parsed.filters üzrə nəticələrin ilk səhifəsi; yoxdursa, ayrıca axtarılmalıdır */
+  result?: SearchResult;
 }
 
-/** Sorğunu süzgəclərə çevirir; fix: səhv yazılmış sözlər düzəldilsin ("mersedes" → "Mercedes") */
-export async function understandQuery(raw: string, fix = true): Promise<PreparedQuery> {
-  await prepare(raw);
-  const { text, fixes } = fix ? correctTypos(raw) : { text: raw, fixes: [] };
-  if (fixes.length) await prepare(text);
-  return { text, fixes, parsed: parseQuery(text, null) };
+/**
+ * Sorğunu süzgəclərə çevirir və nəticələri gətirir; fix: səhv yazılmış sözlər düzəldilsin ("mersedes" → "Mercedes").
+ * Bazaya gedən sorğular paralel göndərilir, çünki vaxtın çoxunu baza yox, internet aparır.
+ */
+export async function understandQuery(raw: string, options: { fix: boolean; limit: number; cheapFirst?: boolean }): Promise<PreparedQuery> {
+  await ready;
+  const parse = (text: string): ParsedQuery => {
+    const parsed = parseQuery(text, null);
+    const { filters } = parsed;
+    if (options.cheapFirst && filters.cheapFirst === undefined && !filters.bestFirst) filters.cheapFirst = true;
+    return parsed;
+  };
+  if (server) await loadVocab(raw);
+  const { text, fixes } = options.fix ? correctTypos(raw) : { text: raw, fixes: [] };
+  if (!server) return { text, fixes, parsed: parse(text) };
+
+  const run = () => {
+    const { filters } = parse(text);
+    // Açar sözlər tək kateqoriyadadırsa, həmin süzgəc nəticəni dəyişmir: kateqoriyanı gözləmədən axtarmaq olar
+    const page = Promise.all([fetchSearch(filters, 0, options.limit), loadTermCategories(text)]).then(
+      ([result]) => result,
+      () => undefined, // ekran nəticəni özü yenidən istəyəcək və xətanı göstərəcək
+    );
+    return { filters, page };
+  };
+  // Kateqoriya açar sözlərdən tapılıb sonradan əlavə oluna bilər: nəticə eyni qalır, ona görə müqayisə edilmir
+  const same = (a: Filters, b: Filters) => JSON.stringify({ ...a, category: null }) === JSON.stringify({ ...b, category: null });
+  let search = run();
+  if (fixes.length) {
+    // Düzəldilmiş sözlərin lüğəti süzgəcləri dəyişsə, axtarış təkrarlanır
+    await loadVocab(text);
+    if (!same(parse(text).filters, search.filters)) search = run();
+  }
+  const result = await search.page;
+  const parsed = parse(text);
+  if (!result || !same(parsed.filters, search.filters)) return { text, fixes, parsed };
+  rememberItems(result.items);
+  return { text, fixes, parsed, result };
 }
 
 export const chatSearch: ChatSearch = {

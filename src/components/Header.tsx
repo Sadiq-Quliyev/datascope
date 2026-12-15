@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { CATEGORIES, COUNTRIES, categoryStats, itemCities as knownCities } from '../data/mockData';
 import { LANGS, t } from '../lib/i18n';
-import { RATING_STEPS, RELIABILITY_STEPS, facetCounts } from '../lib/listingSource';
+import { RATING_STEPS, RELIABILITY_STEPS, facetCounts, warmQuery } from '../lib/listingSource';
 import type { Lang } from '../lib/i18n';
 import type { CategoryId, Filters } from '../types';
 
@@ -82,6 +82,13 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
   // Elanlarda rast gəlinən şəhərlər (süzgəc paneli üçün)
   const itemCities = filtersOpen ? knownCities() : [];
   if (filters.city && filtersOpen && !itemCities.includes(filters.city)) itemCities.unshift(filters.city);
+
+  // Yazmağa fasilə veriləndə sorğunun sözləri əvvəlcədən yüklənir: axtarış daha tez açılır
+  useEffect(() => {
+    if (!text.trim() || text === query) return;
+    const timer = setTimeout(() => warmQuery(text), 250);
+    return () => clearTimeout(timer);
+  }, [text, query]);
 
   // Süzgəc seçimlərinin yanında neçə elan qalacağı göstərilir; 0 olan seçim deaktiv olur
   const [counts, setCounts] = useState<Awaited<ReturnType<typeof facetCounts>> | null>(null);

@@ -263,6 +263,8 @@ Sonra **Actions → Elanları sinxronlaşdır → Run workflow** ilə dərhal yo
 
 Supabase → **SQL Editor**: `upgrade-v13.sql`-dən sonra `supabase/upgrade-v14.sql` faylını işə salın. Bundan sonra axtarış, sıralama və saylar bazada hesablanır, sayt isə yalnız göstərdiyi elanları yükləyir (lokal sınaqda 100 000 elanla yoxlanılıb). Fayl işə salınmayıbsa, sayt köhnə qaydada, bütün elanları yükləyərək işləyir.
 
+Ucuz aksesuar və ehtiyat hissələri (arxalıq, ekran, qab, powerbank) məhsulların arxasında göstərilir. Onların söz siyahısı iki yerdədir və birlikdə dəyişdirilməlidir: `accessory_hint()` (`upgrade-v14.sql`) və `ACCESSORY_HINT` (`src/lib/searchEngine.ts`). SQL faylı dəyişəndə onu yenidən işə salın, təkrar işə salmaq təhlükəsizdir.
+
 Söz siyahısı, ballar və qiymət indeksi hər sinxronizasiyanın sonunda yenilənir. Əl ilə yeniləmək üçün SQL Editor-da: `select public.refresh_search_index(true);`
 
 ### Elan şəkilləri

@@ -84,6 +84,14 @@ as $$
     '\s+', ' ', 'g'));
 $$;
 
+-- Aksesuar və ehtiyat hissəsi bildirən sözlər (src/lib/searchEngine.ts: ACCESSORY_HINT)
+create or replace function public.accessory_hint()
+returns text
+language sql immutable parallel safe
+as $$
+  select 'canta|backpack|cooler|soyuducu|altli[qg]|kabel|cexol|uzluk|adapter|klaviatura|keyboard|\ymouse\y|arxali[qg]|arxa sus|\yqab(i|lar|lari)?\y|\ycase\y|qoruyucu|ekran(i|lar|lari)\y|ehtiyat hisse|power ?bank|magsafe|zaryadka|stilus|\y(s|pro) pen\y|\yhub\y|watch band|\ystend\y|televizor ayaq';
+$$;
+
 create or replace function public.listing_derive(
   l public.listings,
   out search_text text, out accessory boolean, out rel integer, out rel_notes text[], out score integer
@@ -104,7 +112,7 @@ declare
   madv    numeric;
 begin
   accessory := l.category = 'electronics' and l.price < 150
-    and name ~ 'canta|backpack|cooler|soyuducu|altliq|kabel|cexol|uzluk|adapter|klaviatura|keyboard|\ymouse\y';
+    and name ~ accessory_hint();
 
   search_text := base;
   if l.category = 'guitars' and base ~ 'gitar|guitar|fender|squier|ibanez|epiphone|gibson|strat|telecaster|les paul|pacifica|harley benton|jackson|\ycort\y' then
@@ -251,7 +259,7 @@ begin
   -- Çanta axtarılmırsa, aksesuarlar məhsulların arxasında göstərilir
   if jsonb_typeof(p_filters->'terms') = 'array' and exists (
     select 1 from jsonb_array_elements_text(p_filters->'terms') x
-    where x ~ 'canta|backpack|cooler|soyuducu|altliq|kabel|cexol|uzluk|adapter|klaviatura|keyboard|\ymouse\y') then
+    where x ~ accessory_hint()) then
     acc := '';
   end if;
   ord := case coalesce(p_sort, '')

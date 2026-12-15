@@ -133,8 +133,9 @@ const LAPTOP_HINT =
 /** Satıcılar "oyun üçün" yazmır, modeli və ya video kartı yazır */
 const GAMING_HINT = /gaming|gamer|\brtx|\bgtx|\btuf\b|\brog\b|legion|\bloq\b|victus|\bomen\b|nitro|predator|cyborg|katana|crosshair|alienware/;
 const COMPUTER_HINT = /komputer|\bpc\b|monoblok/;
-/** Noutbuk və telefon bölmələrinə düşən ucuz aksesuarlar */
-const ACCESSORY_HINT = /canta|backpack|cooler|soyuducu|altliq|kabel|cexol|uzluk|adapter|klaviatura|keyboard|\bmouse\b/;
+/** Noutbuk və telefon bölmələrinə düşən ucuz aksesuarlar və ehtiyat hissələri (bazada: accessory_hint) */
+const ACCESSORY_HINT =
+  /canta|backpack|cooler|soyuducu|altli[qg]|kabel|cexol|uzluk|adapter|klaviatura|keyboard|\bmouse\b|arxali[qg]|arxa sus|\bqab(i|lar|lari)?\b|\bcase\b|qoruyucu|ekran(i|lar|lari)\b|ehtiyat hisse|power ?bank|magsafe|zaryadka|stilus|\b(s|pro) pen\b|\bhub\b|watch band|\bstend\b|televizor ayaq/;
 const ACCESSORY_MAX_PRICE = 150; // bundan baha elanda "çanta hədiyyə" kimi qeyd ola bilər
 
 const isAccessory = (item: Item) =>
@@ -289,10 +290,10 @@ export function queryWords(query: string): { norm: string; tokens: string[]; for
   return { norm, tokens, forms: [...new Set(forms)] };
 }
 
-/** Sorğudakı açar sözlər (kateqoriya yazılmayıbsa, onu bu sözlərdən tapırıq) */
-export function queryTerms(query: string): string[] {
-  const norm = normalize(query);
-  return extractTerms(norm, tokenize(norm));
+/** Kateqoriyası hələ bilinməyən sorğunun açar sözləri: kateqoriya bazadan soruşulmalıdır. Lazım deyilsə, boş siyahı */
+export function unresolvedTerms(query: string): string[] {
+  const { category, terms } = parseQuery(query).filters;
+  return category || TERM_CATEGORIES.has(terms.join('|')) ? [] : terms;
 }
 
 export function setTermCategories(terms: string[], categories: CategoryId[]): void {
