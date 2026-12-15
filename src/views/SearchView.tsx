@@ -1,4 +1,5 @@
 import { Languages, SearchX, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { ItemCard } from '../components/ItemCard';
 import { ComparisonTable, ScatterWidget, SentimentDonut, TopPick } from '../components/Widgets';
 import { categoryCount, getCategory } from '../data/mockData';
@@ -7,6 +8,9 @@ import { t } from '../lib/i18n';
 import type { Filters, Item, QueryLang, ViewId } from '../types';
 
 const LANG_LABEL: Record<QueryLang, string> = { az: 'Azərbaycan dili', en: 'İngilis dili', ru: 'Rus dili' };
+
+const FIRST = 6;
+const STEP = 24;
 
 interface Props {
   query: string;
@@ -29,13 +33,16 @@ interface Props {
 }
 
 export function SearchView(p: Props) {
+  // Yüzlərlə kart birdən çəkilməsin: nəticələr hissə-hissə açılır, yeni axtarışda əvvəldən başlayır
+  const [shown, setShown] = useState(FIRST);
+  useEffect(() => setShown(FIRST), [p.filters]);
   const chips = chipsFor(p.filters);
   const cat = getCategory(p.filters.category);
   const meta = metaForItems(p.results);
   const top = p.filters.cheapFirst ? null : p.results[0] ?? null;
   const pick = p.results[0] ?? null;
-  const visible = p.results.slice(0, 6);
-  const rest = p.results.slice(6);
+  const visible = p.results.slice(0, shown);
+  const remaining = p.results.length - visible.length;
   const tableItems = p.compareItems.length >= 2 ? p.compareItems : p.results.slice(0, 3);
   const tableMeta = metaForItems(tableItems);
 
@@ -132,23 +139,10 @@ export function SearchView(p: Props) {
                 />
               ))}
             </div>
-            {rest.length > 0 && (
-              <details className="card p-4">
-                <summary className="cursor-pointer text-sm font-medium text-slate-200">{t('Daha {n} nəticə göstər', { n: rest.length })}</summary>
-                <div className="mt-4 grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
-                  {rest.map((item) => (
-                    <ItemCard
-                      key={item.id}
-                      item={item}
-                      favorite={p.favorites.includes(item.id)}
-                      compared={p.compareIds.includes(item.id)}
-                      compareDisabled={p.compareIds.length >= 3}
-                      onToggleFavorite={p.onToggleFavorite}
-                      onToggleCompare={p.onToggleCompare}
-                    />
-                  ))}
-                </div>
-              </details>
+            {remaining > 0 && (
+              <button type="button" className="btn-ghost w-full justify-center" onClick={() => setShown((n) => n + STEP)}>
+                {t('Daha {n} nəticə göstər', { n: Math.min(STEP, remaining) })}
+              </button>
             )}
 
             <div className="grid grid-cols-[minmax(0,1fr)] gap-5 2xl:grid-cols-2">
