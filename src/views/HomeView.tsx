@@ -165,7 +165,7 @@ export function HomeView({ city, recent, onSearch, onCategory, onNavigate, onQui
             <button type="button" className="btn-ghost justify-start" onClick={() => onQuick({ category: 'cars', cheapFirst: true, terms: [] }, t('Ən ucuz avtomobillər'))}>
               <Car size={16} className="text-good" /> {t('Ən ucuz avtomobillər')}
             </button>
-            <button type="button" className="btn-ghost justify-start" onClick={() => onQuick({ category: 'electronics', cheapFirst: true, terms: [] }, t('Ən ucuz noutbuklar'))}>
+            <button type="button" className="btn-ghost justify-start" onClick={() => onQuick({ category: 'electronics', cheapFirst: true, terms: ['noutbuk'] }, t('Ən ucuz noutbuklar'))}>
               <Tags size={16} className="text-sky2" /> {t('Ən ucuz noutbuklar')}
             </button>
             <button type="button" className="btn-ghost justify-start" onClick={() => onNavigate('trends')}>
