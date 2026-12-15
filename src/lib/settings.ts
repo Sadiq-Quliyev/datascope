@@ -14,8 +14,6 @@ export interface Settings {
   country: string;
   /** Boş: bütün şəhərlər */
   city: string;
-  /** Elanın mənbəsi varsa (turbo.az və s.), kartdakı şəkil və başlıq birbaşa həmin saytı açsın */
-  openSource: boolean;
   /** Yeni axtarışlarda nəticələr əvvəlcə ucuzdan sıralansın */
   cheapFirst: boolean;
   /** Qiymət hədəfə düşəndə zəng ikonunda bildiriş göstərilsin */
@@ -29,7 +27,6 @@ export const DEFAULT_SETTINGS: Settings = {
   lang: 'az',
   country: COUNTRIES[0].name,
   city: COUNTRIES[0].cities[0],
-  openSource: true,
   cheapFirst: false,
   alertNotifications: true,
   saveHistory: true,
