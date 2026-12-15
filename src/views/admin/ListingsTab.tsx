@@ -59,6 +59,9 @@ interface Props {
   onToast: (text: string) => void;
 }
 
+/** Cədvəldə bir dəfəyə göstərilən sətirlər */
+const STEP = 100;
+
 export function ListingsTab({ dbEmpty, dataVersion, onChanged, onToast }: Props) {
   const [filter, setFilter] = useState('');
   const [cat, setCat] = useState<DataCategoryId | 'all'>('all');
@@ -70,6 +73,7 @@ export function ListingsTab({ dbEmpty, dataVersion, onChanged, onToast }: Props)
   const [bulkConfirm, setBulkConfirm] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [percent, setPercent] = useState('');
+  const [shown, setShown] = useState(STEP);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const rows = useMemo(() => {
@@ -270,7 +274,7 @@ export function ListingsTab({ dbEmpty, dataVersion, onChanged, onToast }: Props)
               Hamısını seç
             </label>
             <ul className="divide-y divide-line">
-              {rows.map((item) => (
+              {rows.slice(0, shown).map((item) => (
                 <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
                   <input type="checkbox" checked={selected.has(item.id)} onChange={() => toggle(item.id)} className="h-4 w-4 accent-sky-400" aria-label={`${item.title}: seç`} />
                   <div className="min-w-0 flex-1">
@@ -307,6 +311,11 @@ export function ListingsTab({ dbEmpty, dataVersion, onChanged, onToast }: Props)
                 </li>
               ))}
             </ul>
+            {rows.length > shown && (
+              <button type="button" className="btn-ghost mt-3 w-full justify-center" onClick={() => setShown((n) => n + STEP)}>
+                Daha {Math.min(STEP, rows.length - shown)} elan göstər
+              </button>
+            )}
           </>
         )}
       </Panel>

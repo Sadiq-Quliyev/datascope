@@ -78,18 +78,19 @@ async function main() {
   const freshIds = new Set(items.map((i) => i.id));
   let removed = 0;
   let budget = MAX_CHECKS;
-  for (const source of sources) {
-    if (failed.has(source)) {
-      console.log(`   ${source}: toplanmadı, köhnə elanlara toxunulmur`);
-      continue;
-    }
+  // Limit mənbələr arasında bərabər bölünür ki, elanı çox olan sayt (turbo.az) hamısını tək işlətməsin;
+  // elanı az olan mənbədən artıq qalan pay növbətilərə keçir
+  const staleCount = (source: string) => before.filter((r) => r.id.startsWith(`${source}-`) && !freshIds.has(r.id) && r.url).length;
+  const queue = sources.filter((s) => !failed.has(s)).sort((a, b) => staleCount(a) - staleCount(b));
+  for (const source of failed) console.log(`   ${source}: toplanmadı və ya natamam toplandı, köhnə elanlara toxunulmur`);
+  for (const [index, source] of queue.entries()) {
     const stale = before.filter((r) => r.id.startsWith(`${source}-`) && !freshIds.has(r.id) && r.url);
     // Hər dəfə təsadüfi sıra: limitə görə yoxlanmayıb qalanlar növbəti işləmələrdə yoxlanılır
     for (let i = stale.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [stale[i], stale[j]] = [stale[j], stale[i]];
     }
-    const batch = stale.slice(0, budget);
+    const batch = stale.slice(0, Math.ceil(budget / (queue.length - index)));
     budget -= batch.length;
     const gone: string[] = [];
     let alive = 0;

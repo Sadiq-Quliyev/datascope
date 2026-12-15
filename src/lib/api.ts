@@ -65,12 +65,22 @@ export function rowToItem(row: Row): Item | null {
   };
 }
 
+const PAGE_SIZE = 1000;
+const MAX_HISTORY = 20000;
+
 export async function fetchListings(): Promise<Item[]> {
   if (!supabase) return [];
-  const { data, error } = await supabase.from('listings').select('*').limit(5000);
-  if (error) throw new Error(error.message);
+  // Supabase bir sorğuya ən çox 1000 sətir qaytarır: hamısını səhifə-səhifə alırıq.
+  // id-yə görə sıralama vacibdir, yoxsa səhifələr arasında elan təkrarlana və ya itə bilər.
+  const data: Row[] = [];
+  for (;;) {
+    const { data: page, error } = await supabase.from('listings').select('*').order('id').range(data.length, data.length + PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
+    data.push(...((page ?? []) as Row[]));
+    if (!page || page.length < PAGE_SIZE) break;
+  }
   // Saytda yalnız təsdiqlənmiş elanlar göstərilir (sahib və admin gözləyənləri də ala bilər)
-  return ((data ?? []) as Row[])
+  return data
     .map(rowToItem)
     .filter((i): i is Item => i !== null && (i.status === undefined || i.status === 'approved'));
 }
@@ -529,9 +539,20 @@ export async function deleteReview(id: string): Promise<void> {
 
 export async function fetchPriceHistory(): Promise<PricePoint[]> {
   if (!supabase) return [];
-  const { data, error } = await supabase.from('price_history').select('item_id, recorded_on, price').order('recorded_on').limit(20000);
-  if (error) return [];
-  return ((data ?? []) as Row[]).map((r) => ({ itemId: str(r.item_id), date: str(r.recorded_on), price: num(r.price) }));
+  // Ən yeni qeydlərdən başlayırıq ki, həddə çatanda köhnələr kənarda qalsın, bugünkü qiymətlər yox
+  const data: Row[] = [];
+  while (data.length < MAX_HISTORY) {
+    const { data: page, error } = await supabase
+      .from('price_history')
+      .select('item_id, recorded_on, price')
+      .order('recorded_on', { ascending: false })
+      .order('item_id')
+      .range(data.length, data.length + PAGE_SIZE - 1);
+    if (error) return [];
+    data.push(...((page ?? []) as Row[]));
+    if (!page || page.length < PAGE_SIZE) break;
+  }
+  return data.reverse().map((r) => ({ itemId: str(r.item_id), date: str(r.recorded_on), price: num(r.price) }));
 }
 
 export async function fetchAlerts(userId: string): Promise<PriceAlert[]> {

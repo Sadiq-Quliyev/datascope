@@ -22,9 +22,20 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const TIMEOUT_MS = 30_000; // cavab verməyən sayt bütün sinxronizasiyanı dayandırmasın
+
+/** Bizi bloklayan (403/429) saytlar: bu işləmədə onlara daha sorğu göndərilmir */
+const blocked = new Set();
+const noteBlock = (url, status) => {
+  if (status === 403 || status === 429) blocked.add(new URL(url).host);
+};
+
 async function get(url) {
+  const { host } = new URL(url);
+  if (blocked.has(host)) throw new Error(`${host} sorğuları bloklayıb, bu dəfə ötürülür`);
   await sleep(DELAY_MS);
-  const res = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'az,en;q=0.8' } });
+  const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { 'User-Agent': UA, 'Accept-Language': 'az,en;q=0.8' } });
+  noteBlock(url, res.status);
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
   return res.text();
 }
@@ -63,7 +74,13 @@ const makeOf = (title) => TWO_WORD_MAKES.find((m) => title.startsWith(m)) ?? tit
 async function turbo(pages = 2) {
   const out = [];
   for (let page = 1; page <= pages; page++) {
-    const html = await get(`https://turbo.az/autos?page=${page}`);
+    let html;
+    try {
+      html = await get(`https://turbo.az/autos?page=${page}`);
+    } catch (err) {
+      if (out.length === 0) throw err;
+      break; // əvvəlki səhifələrdən toplananlar itməsin
+    }
     const cards = html.split('class="products-i js-viewed-card').slice(1);
     for (const card of cards) {
       const id = card.match(/data-ad-id="(\d+)"/)?.[1];
@@ -346,13 +363,22 @@ const VIOLIN = /skripka|violin|violon/i;
 const NOT_PRODUCT = /alış|alışı|alisi|alıram|aliram|alırıq|aliriq|alın|xidmət|yüklən|yuklen|gift|kart|icarə|kiray/i;
 /** Musiqi alətləri bölməsinə düşən, amma alət olmayan elanlar ("mikrofonlu nağara" alətdir, qalır) */
 const NOT_INSTRUMENT = new RegExp(`${NOT_PRODUCT.source}|mi[kc]r[oa](f|ph)on(?!lu)|konnektor|dayağ|tutaca|kalonka|dinamik|futlyar|çexol|mikser|mikşer|səs kart|işıqlar|tədbir|\\bd?dj|monitor|çanadan|smeçok|balıq dərisi|dərs|kurs|təmir`, 'i');
+/** Elektronika bölmələrindəki aksesuar və xidmətlər */
+const NOT_DEVICE = /xidmət|təmir|altlı[qğ]|kronşteyn|pult|kabel|çexol|üzlük|keyboard|klaviatura|pencil|stylus|qələm|ehtiyat|iptv|icarə|kiray/i;
+const TV = /televizor|\btv\b/i;
 const CONSOLE = /ps ?[2-5]|playstation|xbox|nintendo|switch|steam deck|oyun disk|joystick|dualsense/i;
 
 const JOBS = [
-  ['turbo.az avtomobillər', () => turbo(2)],
-  ['bina.az əmlak', () => bina(40)],
-  ['tap.az noutbuklar', () => tap('/elanlar/elektronika/noutbuklar', 'Elektronika', { limit: 15 })],
-  ['tap.az telefonlar', () => tap('/elanlar/elektronika/telefonlar', 'Elektronika', { limit: 15 })],
+  ['turbo.az avtomobillər', () => turbo(8)],
+  ['bina.az əmlak', () => bina(80)],
+  ['tap.az avtomobillər', () => tap('/elanlar/neqliyyat/avtomobiller', 'Avtomobil')],
+  ['tap.az noutbuklar', () => tap('/elanlar/elektronika/noutbuklar', 'Elektronika')],
+  ['tap.az telefonlar', () => tap('/elanlar/elektronika/telefonlar', 'Elektronika')],
+  ['tap.az planşetlər', () => tap('/elanlar/elektronika/plansetler', 'Elektronika', { exclude: NOT_DEVICE })],
+  ['tap.az kompüterlər', () => tap('/elanlar/elektronika/komputerler', 'Elektronika', { exclude: NOT_DEVICE })],
+  ['tap.az televizorlar', () => tap('/elanlar/elektronika/televizor-ve-aksesuarlar', 'Elektronika', { filter: TV, exclude: NOT_DEVICE })],
+  ['tap.az audio və video', () => tap('/elanlar/elektronika/audio-video', 'Elektronika', { exclude: NOT_DEVICE })],
+  ['tap.az smart saatlar', () => tap('/elanlar/elektronika/smart-saat-ve-qolbaqlar', 'Elektronika', { exclude: NOT_DEVICE })],
   ['lalafo.az noutbuklar', () => lalafo('kompyutery/noutbuklar', 'Elektronika', { limit: 10 })],
   ['tap.az musiqi alətləri', () => tap('/elanlar/hobbi-ve-asude/musiqi-aletleri', 'Musiqi alətləri', { exclude: NOT_INSTRUMENT })],
   ['lalafo.az musiqi alətləri', () => lalafo('muzykalnye-instrumenty', 'Musiqi alətləri', { exclude: NOT_INSTRUMENT })],
@@ -364,9 +390,9 @@ const JOBS = [
   ['lalafo.az kamança axtarışı', () => lalafo('q-kamança', 'Musiqi alətləri', { filter: KAMANCHA, limit: 15, exclude: NOT_INSTRUMENT })],
   ['lalafo.az skripka axtarışı', () => lalafo('q-skripka', 'Musiqi alətləri', { filter: VIOLIN, limit: 15, exclude: NOT_INSTRUMENT })],
   ['lalafo.az oyun konsolları', () => lalafo('igrovye-pristavki', 'Oyun', { filter: CONSOLE, exclude: NOT_PRODUCT, limit: 25 })],
-  ['tap.az geyim', () => tap('/elanlar/sexsi-esyalar/geyim-ayaqqabilar', 'Geyim', { limit: 15 })],
+  ['tap.az geyim', () => tap('/elanlar/sexsi-esyalar/geyim-ayaqqabilar', 'Geyim')],
   ['lalafo.az geyim', () => lalafo('muzhskaya-odezhda', 'Geyim', { limit: 10 })],
-  ['tap.az vakansiyalar', () => tap('/elanlar/is-elanlari/vakansiyalar', 'İş', { limit: 15 })],
+  ['tap.az vakansiyalar', () => tap('/elanlar/is-elanlari/vakansiyalar', 'İş')],
   ['lalafo.az vakansiyalar', () => lalafo('vacancii', 'İş', { limit: 15 })],
   ['iticket.az konsertlər', () => iticket('concerts', 'Film', { label: 'Konsert', limit: 15 })],
   ['iticket.az teatr', () => iticket('theatre', 'Film', { label: 'Teatr', limit: 10 })],
@@ -444,13 +470,15 @@ const GONE_TEXT = [
  * (sayt cavab vermədi, blokladı və s. — belə elanlara toxunulmur).
  */
 export async function checkListing(url) {
+  if (blocked.has(new URL(url).host)) return 'unknown';
   await sleep(DELAY_MS);
   let res;
   try {
-    res = await fetch(url, { redirect: 'manual', headers: { 'User-Agent': UA, 'Accept-Language': 'az,en;q=0.8' } });
+    res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS), headers: { 'User-Agent': UA, 'Accept-Language': 'az,en;q=0.8' } });
   } catch {
     return 'unknown';
   }
+  noteBlock(url, res.status);
   if (res.status === 404 || res.status === 410) return 'gone';
   if (res.status >= 300 && res.status < 400) {
     // Elan silinəndə sayt adətən ümumi siyahıya yönləndirir; yeni ünvanda elanın nömrəsi qalmırsa, elan yoxdur

@@ -107,6 +107,8 @@ const MAX_WORDS = makeMatcher(['ucuz', 'qədər', 'aşağı', 'kimi', 'under', '
 
 /** Rus/ingilis variantlarının bazadakı açar sözə çevrilməsi. */
 const TERM_ALIASES: [string, string][] = [
+  // Bölmədə başqa alətlər də var: "gitara" yalnız gitaraları göstərsin
+  ['gitar', 'gitara'], ['guitar', 'gitara'], ['гитар', 'gitara'],
   ['тойот', 'toyota'], ['хендай', 'hyundai'], ['хундай', 'hyundai'], ['киа', 'kia'], ['мерседес', 'mercedes'], ['мерс', 'mercedes'], ['=benz', 'mercedes'], ['=mers', 'mercedes'], ['бенц', 'mercedes'],
   ['шевроле', 'chevrolet'], ['форд', 'ford'], ['лада', 'lada'], ['нива', 'lada'], ['гибрид', 'hibrid'],
   ['hybrid', 'hibrid'], ['седан', 'sedan'], ['кроссовер', 'krossover'], ['crossover', 'krossover'], ['внедорож', 'suv'],
@@ -119,9 +121,16 @@ const TERM_ALIASES: [string, string][] = [
   ['premium', 'premium'], ['премиум', 'premium'], ['автомат', 'avtomat'], ['automatic', 'avtomat'],
 ];
 
+/** Adında "gitara" yazılmayan gitaralar (məs. "Fender Player Stratocaster") */
+const GUITAR_HINT = /gitar|guitar|fender|squier|ibanez|epiphone|gibson|strat|telecaster|les paul|pacifica|harley benton|jackson|\bcort\b/;
+
 function itemHaystack(item: Item): string {
-  return normalize([item.title, item.brand, ...item.tags].join(' | '));
+  const text = normalize([item.title, item.brand, ...item.tags].join(' | '));
+  return item.category === 'guitars' && GUITAR_HINT.test(text) ? `${text} | gitara` : text;
 }
+
+/** Bölmənin öz adı: kateqoriyanı seçir, amma açar söz deyil (tap.az elanlarında belə teq var) */
+const SECTION_NAMES = ['musiqi alət', 'musical instrument', 'музыкальные инструмент', 'музыкальный инструмент'].map(normalize);
 
 const HAYSTACKS = new Map<string, string>();
 
@@ -202,7 +211,11 @@ rebuildIndex();
 
 function extractTerms(norm: string, tokens: string[]): string[] {
   const found = new Set<string>();
+  const sectionWords = SECTION_NAMES.filter((n) => norm.includes(n)).flatMap((n) => n.split(' '));
   for (const word of VOCAB) {
+    if (sectionWords.some((w) => word.startsWith(w))) continue;
+    // "AZN-dən" yazılışından qopan şəkilçi və ayrıca süzgəc olan şəhər adı açar söz deyil
+    if (SUFFIXES.includes(word) || CITY_MATCHERS.some((c) => c.match(word, [word]))) continue;
     // Başlıqdan gələn adi sözlər ("Noutbuk yaxşı vəziyyətdədir" → "yaxşı") sorğuda açar söz sayılmır,
     // yoxsa "ən yaxşı avtomobil" yalnız başlığında "yaxşı" olan elanları axtarır
     if (!BRAND_TAG_TERMS.has(word) && isQueryFiller(word)) continue;
@@ -217,6 +230,7 @@ function extractTerms(norm: string, tokens: string[]): string[] {
     const a = normalize(exact ? alias.slice(1) : alias);
     const hit = a.includes(' ') ? norm.includes(a) : tokens.some((t) => (exact ? t === a : t.startsWith(a) && (a.length >= 4 || t === a)));
     if (hit) found.add(normalize(term));
+    if (hit && term === 'gitara') found.delete('guitar');
   }
   // "stratocaster tipli" tapılıbsa "stratocaster" ayrıca lazım deyil
   return [...found].filter((t) => ![...found].some((o) => o !== t && o.includes(t)));
