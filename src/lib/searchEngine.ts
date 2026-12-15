@@ -109,6 +109,7 @@ const MAX_WORDS = makeMatcher(['ucuz', 'qədər', 'aşağı', 'kimi', 'under', '
 const TERM_ALIASES: [string, string][] = [
   // Bölmədə başqa alətlər də var: "gitara" yalnız gitaraları göstərsin
   ['gitar', 'gitara'], ['guitar', 'gitara'], ['гитар', 'gitara'],
+  ['noutbuk', 'noutbuk'], ['laptop', 'noutbuk'], ['notebook', 'noutbuk'], ['ноутбук', 'noutbuk'], ['лэптоп', 'noutbuk'],
   ['тойот', 'toyota'], ['хендай', 'hyundai'], ['хундай', 'hyundai'], ['киа', 'kia'], ['мерседес', 'mercedes'], ['мерс', 'mercedes'], ['=benz', 'mercedes'], ['=mers', 'mercedes'], ['бенц', 'mercedes'],
   ['шевроле', 'chevrolet'], ['форд', 'ford'], ['лада', 'lada'], ['нива', 'lada'], ['гибрид', 'hibrid'],
   ['hybrid', 'hibrid'], ['седан', 'sedan'], ['кроссовер', 'krossover'], ['crossover', 'krossover'], ['внедорож', 'suv'],
@@ -124,9 +125,29 @@ const TERM_ALIASES: [string, string][] = [
 /** Adında "gitara" yazılmayan gitaralar (məs. "Fender Player Stratocaster") */
 const GUITAR_HINT = /gitar|guitar|fender|squier|ibanez|epiphone|gibson|strat|telecaster|les paul|pacifica|harley benton|jackson|\bcort\b/;
 
+/** Adında "noutbuk" yazılmayan noutbuklar (məs. "Lenovo LOQ 15IRX9") */
+const LAPTOP_HINT =
+  /noutbuk|laptop|notebook|macbook|thinkpad|thinkbook|ideapad|legion|\bloq\b|yoga|latitude|inspiron|vostro|\bxps\b|probook|elitebook|zbook|omnibook|pavilion|victus|\bomen\b|vivobook|zenbook|expertbook|\btuf\b|\brog\b|aspire|nitro|predator|swift|cyborg|katana|crosshair|msi modern|matebook/;
+/** Satıcılar "oyun üçün" yazmır, modeli və ya video kartı yazır */
+const GAMING_HINT = /gaming|gamer|\brtx|\bgtx|\btuf\b|\brog\b|legion|\bloq\b|victus|\bomen\b|nitro|predator|cyborg|katana|crosshair|alienware/;
+const COMPUTER_HINT = /komputer|\bpc\b|monoblok/;
+/** Noutbuk və telefon bölmələrinə düşən ucuz aksesuarlar */
+const ACCESSORY_HINT = /canta|backpack|cooler|soyuducu|altliq|kabel|cexol|uzluk|adapter|klaviatura|keyboard|\bmouse\b/;
+const ACCESSORY_MAX_PRICE = 150; // bundan baha elanda "çanta hədiyyə" kimi qeyd ola bilər
+
+const isAccessory = (item: Item) =>
+  item.category === 'electronics' && item.price < ACCESSORY_MAX_PRICE && ACCESSORY_HINT.test(normalize(item.title));
+
 function itemHaystack(item: Item): string {
   const text = normalize([item.title, item.brand, ...item.tags].join(' | '));
-  return item.category === 'guitars' && GUITAR_HINT.test(text) ? `${text} | gitara` : text;
+  const extra: string[] = [];
+  if (item.category === 'guitars' && GUITAR_HINT.test(text)) extra.push('gitara');
+  if (item.category === 'electronics' && !isAccessory(item)) {
+    const laptop = LAPTOP_HINT.test(text);
+    if (laptop) extra.push('noutbuk');
+    if ((laptop || COMPUTER_HINT.test(text)) && GAMING_HINT.test(text)) extra.push('oyun');
+  }
+  return [text, ...extra].join(' | ');
 }
 
 /** Bölmənin öz adı: kateqoriyanı seçir, amma açar söz deyil (tap.az elanlarında belə teq var) */
@@ -221,7 +242,8 @@ function extractTerms(norm: string, tokens: string[]): string[] {
     if (!BRAND_TAG_TERMS.has(word) && isQueryFiller(word)) continue;
     if (word.includes(' ')) {
       if (norm.includes(word)) found.add(word);
-    } else if (tokens.some((t) => t === word || (word.length >= 4 && t.startsWith(word)))) {
+      // Köməkçi sözün özü uyğunlaşdırılmır: "hansıdır" sorğusu "Hans" markasını axtarmasın
+    } else if (tokens.some((t) => t === word || (word.length >= 4 && t.startsWith(word) && !isQueryFiller(t)))) {
       found.add(word);
     }
   }
@@ -230,7 +252,8 @@ function extractTerms(norm: string, tokens: string[]): string[] {
     const a = normalize(exact ? alias.slice(1) : alias);
     const hit = a.includes(' ') ? norm.includes(a) : tokens.some((t) => (exact ? t === a : t.startsWith(a) && (a.length >= 4 || t === a)));
     if (hit) found.add(normalize(term));
-    if (hit && term === 'gitara') found.delete('guitar');
+    // "laptop", "noutbuklar", "guitar" → tək forma, yoxsa yalnız həmin yazılışda olan elanlar tapılır
+    if (hit && (term === 'gitara' || term === 'noutbuk')) for (const w of [...found]) if (w !== term && !w.includes(' ') && w.startsWith(a)) found.delete(w);
   }
   // "stratocaster tipli" tapılıbsa "stratocaster" ayrıca lazım deyil
   return [...found].filter((t) => ![...found].some((o) => o !== t && o.includes(t)));
@@ -327,6 +350,9 @@ export function parseQuery(query: string, fallbackCategory: CategoryId | null = 
   // "restoran", "avtomobil" bölmənin öz adıdır, elanların adında yazılmır: bölmə seçilibsə açar söz deyil.
   // "noutbuk" və "gitara" isə qalır, çünki həmin bölmələrdə başqa məhsullar da var
   if (cat && (cat.id === 'restaurants' || cat.id === 'cars')) filters.terms = filters.terms.filter((t) => !cat.match(t, [t]));
+  // Satıcılar "tələbə üçün" yazmır: bölmədə belə elan yoxdursa, bu söz nəticəni boşaltmasın
+  const student = normalize('tələbə');
+  if (cat?.id === 'electronics' && !ITEMS.some((i) => i.category === cat.id && HAYSTACKS.get(i.id)?.includes(student))) filters.terms = filters.terms.filter((t) => t !== student);
 
   // Kateqoriya açıq yazılmayıbsa, kontekstdən çıxarılır
   if (!filters.category) {
@@ -391,9 +417,12 @@ export function matchScore(item: Item): number {
 
 export function runSearch(filters: Filters): Item[] {
   const found = ITEMS.filter((i) => matches(i, filters));
-  if (filters.cheapFirst) return found.sort((a, b) => a.price - b.price || matchScore(b) - matchScore(a));
+  // Çanta axtarılmırsa, aksesuarlar məhsulların arxasında göstərilir
+  const wantsAccessory = filters.terms.some((t) => ACCESSORY_HINT.test(t));
+  const last = (i: Item) => (!wantsAccessory && isAccessory(i) ? 1 : 0);
+  if (filters.cheapFirst) return found.sort((a, b) => last(a) - last(b) || a.price - b.price || matchScore(b) - matchScore(a));
   const tier = (i: Item) => (!filters.bestFirst ? 0 : i.rating >= POSITIVE_RATING ? 2 : i.rating > 0 ? 0 : 1);
-  return found.sort((a, b) => tier(b) - tier(a) || matchScore(b) - matchScore(a) || b.rating - a.rating);
+  return found.sort((a, b) => last(a) - last(b) || tier(b) - tier(a) || matchScore(b) - matchScore(a) || b.rating - a.rating);
 }
 
 /** Nəticələr tək kateqoriyadandırsa onun təsviri, qarışıqdırsa null. */
@@ -757,7 +786,7 @@ function answerCore(question: string, ctx: ChatContext, lang: QueryLang): ChatAn
     if (a.reliability === 0) intro = t.reliableNoData;
     else if (b) outro = [t.behind(b.title, a.reliability - b.reliability), sentence(t.topPro(a.title), [a.pros[0]])].filter(Boolean).join(' ');
   } else if (ASK_CHEAPEST(norm, tokens) || f.cheapFirst) {
-    ranked = [...pool].sort((a, b) => a.price - b.price);
+    ranked = followUp ? [...pool].sort((a, b) => a.price - b.price) : runSearch({ ...f, positive: undefined, bestFirst: undefined, cheapFirst: true });
     const a = ranked[0];
     intro = t.cheapest(a.title, `${fmtAZN(a.price)}${t.unit(a.priceUnit)}`);
     outro = sentence(t.caution, [a.cons[0]]);

@@ -364,7 +364,7 @@ const NOT_PRODUCT = /alış|alışı|alisi|alıram|aliram|alırıq|aliriq|alın|
 /** Musiqi alətləri bölməsinə düşən, amma alət olmayan elanlar ("mikrofonlu nağara" alətdir, qalır) */
 const NOT_INSTRUMENT = new RegExp(`${NOT_PRODUCT.source}|mi[kc]r[oa](f|ph)on(?!lu)|konnektor|dayağ|tutaca|kalonka|dinamik|futlyar|çexol|mikser|mikşer|səs kart|işıqlar|tədbir|\\bd?dj|monitor|çanadan|smeçok|balıq dərisi|dərs|kurs|təmir`, 'i');
 /** Elektronika bölmələrindəki aksesuar və xidmətlər */
-const NOT_DEVICE = /xidmət|təmir|altlı[qğ]|kronşteyn|pult|kabel|çexol|üzlük|keyboard|klaviatura|pencil|stylus|qələm|ehtiyat|iptv|icarə|kiray/i;
+const NOT_DEVICE = /çanta|backpack|cooler|soyuducu|xidmət|təmir|altlı[qğ]|kronşteyn|pult|kabel|çexol|üzlük|keyboard|klaviatura|pencil|stylus|qələm|ehtiyat|iptv|icarə|kiray/i;
 const TV = /televizor|\btv\b/i;
 const CONSOLE = /ps ?[2-5]|playstation|xbox|nintendo|switch|steam deck|oyun disk|joystick|dualsense/i;
 
@@ -372,7 +372,7 @@ const JOBS = [
   ['turbo.az avtomobillər', () => turbo(8)],
   ['bina.az əmlak', () => bina(80)],
   ['tap.az avtomobillər', () => tap('/elanlar/neqliyyat/avtomobiller', 'Avtomobil')],
-  ['tap.az noutbuklar', () => tap('/elanlar/elektronika/noutbuklar', 'Elektronika')],
+  ['tap.az noutbuklar', () => tap('/elanlar/elektronika/noutbuklar', 'Elektronika', { exclude: NOT_DEVICE })],
   ['tap.az telefonlar', () => tap('/elanlar/elektronika/telefonlar', 'Elektronika')],
   ['tap.az planşetlər', () => tap('/elanlar/elektronika/plansetler', 'Elektronika', { exclude: NOT_DEVICE })],
   ['tap.az kompüterlər', () => tap('/elanlar/elektronika/komputerler', 'Elektronika', { exclude: NOT_DEVICE })],
