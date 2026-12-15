@@ -213,6 +213,7 @@ export const DICT: Record<string, [string, string]> = {
   'Yanacaq sərfiyyatı: Az': ['Fuel consumption: Low', 'Расход топлива: низкий'],
   'Reytinq: Müsbət': ['Rating: Positive', 'Рейтинг: положительный'],
   'Etibarlılıq': ['Reliability', 'Надёжность'],
+  'Sıralama: Əvvəlcə ən yaxşı': ['Sort: Best first', 'Сортировка: сначала лучшие'],
   'Sıralama: Əvvəlcə ucuz': ['Sort: Cheapest first', 'Сортировка: сначала дешёвые'],
   'Açar söz': ['Keyword', 'Ключевое слово'],
 
