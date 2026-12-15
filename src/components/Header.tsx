@@ -22,7 +22,6 @@ interface Props {
   onSignIn: () => void;
   onSignOut: () => void;
   onMenu: () => void;
-  onCountry: (country: string) => void;
   onCity: (city: string) => void;
   onLang: (lang: Lang) => void;
   onSearch: (query: string) => void;
@@ -57,7 +56,7 @@ function Select({ icon, value, options, onChange, label, display = t }: { icon: 
   );
 }
 
-export function Header({ query, country, city, filters, userEmail, isAdmin, notifications, onOpenNotification, onAdmin, onPostListing, onSignIn, onSignOut, onMenu, onCountry, onCity, onLang, lang, onSearch, onApplyFilters, onToast }: Props) {
+export function Header({ query, country, city, filters, userEmail, isAdmin, notifications, onOpenNotification, onAdmin, onPostListing, onSignIn, onSignOut, onMenu, onCity, onLang, lang, onSearch, onApplyFilters, onToast }: Props) {
   const [text, setText] = useState(query);
   const [listening, setListening] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -138,9 +137,11 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
         </button>
 
         <div className="mr-auto flex gap-2 sm:mr-0">
-          <div className="hidden sm:contents">
-            <Select icon={<Globe size={15} />} value={country} options={COUNTRIES.map((c) => c.name)} onChange={onCountry} label={t('Ölkə')} />
-          </div>
+          <span className="hidden items-center gap-1.5 rounded-xl border border-line bg-white/[0.03] px-2.5 py-2 text-sm text-slate-200 sm:inline-flex">
+            <Globe size={15} className="text-sky2" />
+            <span className="sr-only">{t('Ölkə')}</span>
+            {t(country)}
+          </span>
           <Select icon={<MapPin size={15} />} value={city} options={['', ...cities]} display={(v) => (v ? t(v) : t('Hamısı'))} onChange={onCity} label={t('Şəhər')} />
           <Select
             icon={<Languages size={15} />}

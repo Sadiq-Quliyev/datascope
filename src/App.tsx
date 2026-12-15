@@ -7,7 +7,7 @@ import { ItemDetail } from './components/ItemDetail';
 import { MobileNav } from './components/MobileNav';
 import { SettingsModal } from './components/SettingsModal';
 import { Sidebar } from './components/Sidebar';
-import { COUNTRIES, getCategory, getItem, replaceItems } from './data/mockData';
+import { getCategory, getItem, replaceItems } from './data/mockData';
 import {
   addReview,
   LEGACY_CHAT,
@@ -123,7 +123,6 @@ export default function App() {
   // Uşaq komponentlər bu render-də seçilmiş dildə çəkilsin
   setUiLang(settings.lang);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [country, setCountry] = useState(settings.country);
   const [city, setCity] = useState(settings.city);
 
   const [query, setQuery] = useState('');
@@ -355,7 +354,6 @@ export default function App() {
       saveSettings(next);
       return next;
     });
-    if (patch.country) setCountry(patch.country);
     if (patch.city !== undefined) setCity(patch.city);
     if (patch.saveHistory === false) setRecent([]);
   };
@@ -381,14 +379,6 @@ export default function App() {
     setFilters((f) => ({ ...f, ...patch }));
     setUnderstood(true);
     if (view !== 'search') navigate('search');
-  };
-
-  const changeCountry = (name: string) => {
-    const first = COUNTRIES.find((c) => c.name === name)?.cities[0] ?? city;
-    setCountry(name);
-    setCity(first);
-    updateSettings({ country: name, city: first });
-    setFilters((f) => ({ ...f, city: first }));
   };
 
   const changeCity = (name: string) => {
@@ -502,7 +492,7 @@ export default function App() {
         <div className="flex min-w-0 flex-1 flex-col">
           <Header
             query={query}
-            country={country}
+            country={settings.country}
             city={city}
             lang={settings.lang}
             onLang={(next: Lang) => updateSettings({ lang: next })}
@@ -522,7 +512,6 @@ export default function App() {
             onSignIn={() => setAuthOpen(true)}
             onSignOut={signOut}
             onMenu={() => setSidebarOpen(true)}
-            onCountry={changeCountry}
             onCity={changeCity}
             onSearch={search}
             onApplyFilters={applyFilters}

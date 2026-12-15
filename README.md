@@ -197,7 +197,7 @@ insert into public.admins (user_id) select id from auth.users where email = 'siz
 Çoxlu real elanı bir dəfəyə əlavə etmək üçün (admin hesabı lazımdır):
 
 1. Saytda **Admin paneli → Cədvəldən yüklə** açın və `elan-sablonu.csv` şablonunu endirin (faylı layihədə `public/elan-sablonu.csv` kimi də tapa bilərsiniz).
-2. Şablonu Excel və ya Google Sheets-də açın, hər sətrə bir elan yazın. Məcburi sütunlar: `kateqoriya` (Avtomobil, Əmlak, Elektronika, Gitara), `başlıq`, `qiymət`; əmlak üçün `elan_növü` (kirayə və ya satılır). Başlığı “NÜMUNƏ” ilə başlayan sətirlər yüklənmir.
+2. Şablonu Excel və ya Google Sheets-də açın, hər sətrə bir elan yazın. Məcburi sütunlar: `kateqoriya` (Avtomobil, Əmlak, Elektronika, Musiqi alətləri), `başlıq`, `qiymət`; əmlak üçün `elan_növü` (kirayə və ya satılır). Başlığı “NÜMUNƏ” ilə başlayan sətirlər yüklənmir.
 3. CSV kimi saxlayın: Excel-də **Fərqli saxla → CSV UTF-8** (adi “CSV” seçsəniz, Azərbaycan hərfləri pozulur), Google Sheets-də **Fayl → Endir → CSV**.
 4. Faylı pəncərədə seçin. Hansı sətirlərin hazır olduğunu və hansılarda problem olduğunu (sətir nömrəsi ilə) görəcəksiniz, sonra **Bazaya yüklə** basın.
 

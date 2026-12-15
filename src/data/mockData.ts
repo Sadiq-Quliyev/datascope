@@ -121,8 +121,8 @@ export const CATEGORIES: CategoryMeta[] = [
   },
   {
     id: 'guitars',
-    name: 'Gitaralar',
-    description: 'Başlanğıc və orta səviyyə gitarlar, səs və keyfiyyət müqayisəsi',
+    name: 'Musiqi alətləri',
+    description: 'Gitaralar və digər musiqi alətləri, səs və keyfiyyət müqayisəsi',
     icon: Guitar,
     hasData: true,
     niche: true,
@@ -150,7 +150,6 @@ export function getCategory(id: CategoryId | null | undefined): CategoryMeta | n
 
 export const COUNTRIES: { name: string; cities: string[] }[] = [
   { name: 'Azərbaycan', cities: ['Bakı', 'Gəncə', 'Sumqayıt', 'Naxçıvan', 'Xankəndi'] },
-  { name: 'Türkiyə', cities: ['İstanbul'] },
 ];
 
 /* ------------------------------------------------------------------ */

@@ -134,6 +134,7 @@ const CATEGORY_WORDS: [string, DataCategoryId][] = [
   ['laptop', 'electronics'],
   ['guitars', 'guitars'],
   ['gitar', 'guitars'],
+  ['musiqi', 'guitars'],
 ];
 
 function category(raw: string): DataCategoryId | null {
@@ -215,7 +216,7 @@ export function rowsFromCsv(text: string): ImportResult {
       return;
     }
     const cat = category(get('kateqoriya'));
-    if (!cat) return fail(`Kateqoriya tanınmadı: “${get('kateqoriya')}”. Yazın: Avtomobil, Əmlak, Elektronika, Gitara, Oyun, Film, Geyim, İş, Restoran və ya Muzey.`);
+    if (!cat) return fail(`Kateqoriya tanınmadı: “${get('kateqoriya')}”. Yazın: Avtomobil, Əmlak, Elektronika, Musiqi alətləri, Oyun, Film, Geyim, İş, Restoran və ya Muzey.`);
     const title = get('başlıq');
     if (title.length < 3) return fail('Başlıq boşdur və ya çox qısadır.');
     const price = parseNumber(get('qiymət'));
