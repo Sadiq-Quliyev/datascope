@@ -22,6 +22,11 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Mağaza saytları: proqram olduğumuzu açıq bildiririk, royal.az tez-tez sorğuya 429 qaytardığı üçün fasilə uzundur */
+const SHOPS = { 'promusic.az': DELAY_MS, 'royal.az': 5000 };
+const delayFor = (host) => SHOPS[host] ?? DELAY_MS;
+const headersFor = (host) => ({ 'User-Agent': host in SHOPS ? 'listing-sync/1.0 (automated)' : UA, 'Accept-Language': 'az,en;q=0.8' });
+
 const TIMEOUT_MS = 30_000; // cavab verməyən sayt bütün sinxronizasiyanı dayandırmasın
 
 /** Bizi bloklayan (403/429) saytlar: bu işləmədə onlara daha sorğu göndərilmir */
@@ -33,10 +38,16 @@ const noteBlock = (url, status) => {
 async function get(url) {
   const { host } = new URL(url);
   if (blocked.has(host)) throw new Error(`${host} sorğuları bloklayıb, bu dəfə ötürülür`);
-  await sleep(DELAY_MS);
-  const load = () => fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { 'User-Agent': UA, 'Accept-Language': 'az,en;q=0.8' } });
+  await sleep(delayFor(host));
+  const load = () => fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: headersFor(host) });
   // Yalnız şəbəkə xətasında bir dəfə təkrar cəhd; saytın cavabı (403 və s.) təkrarlanmır
-  const res = await load().catch(() => sleep(5000).then(load));
+  let res = await load().catch(() => sleep(5000).then(load));
+  // Mağaza nə qədər gözləməyi özü deyirsə (Retry-After), gözləyib bir dəfə təkrar soruşuruq
+  const wait = Number(res.headers.get('retry-after'));
+  if (res.status === 429 && host in SHOPS && wait > 0 && wait <= 120) {
+    await sleep((wait + 15) * 1000);
+    res = await load();
+  }
   noteBlock(url, res.status);
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
   return res.text();
@@ -265,6 +276,84 @@ async function lalafo(alias, kateqoriya, { filter, exclude, limit = 30 } = {}) {
   return out;
 }
 
+/** Bir mənbənin bir neçə siyahısını birləşdirir; yarıda xəta olsa, toplananlar qalır */
+async function collect(lists, read) {
+  const out = new Map();
+  for (const list of lists) {
+    let rows;
+    try {
+      rows = await read(list);
+    } catch (err) {
+      if (/HTTP 404/.test(err.message)) continue; // mağaza bu bölməni silib və ya adını dəyişib
+      if (out.size === 0) throw err;
+      break;
+    }
+    for (const row of rows) out.set(row.id, row);
+  }
+  return [...out.values()];
+}
+
+/** promusic.az: məhsullar __NEXT_DATA__-dadır, hər siyahıda ilk 30 məhsul gəlir, ona görə kiçik alt bölmələr oxunur */
+const promusic = (lists) =>
+  collect(lists, async (slug) => {
+    const products = nextData(await get(`https://promusic.az/product-list/${slug}`))?.props?.pageProps?.productData?.data ?? [];
+    // Bölmənin adı yalnız birinci məhsulda yazılır
+    const type = products.find((p) => p.category?.name)?.category.name ?? '';
+    return products
+      .filter((p) => p.title && p.slug && p.price > 0 && p.qty > 0 && !p.is_order)
+      .map((p) => {
+        const off = Number(p.discount) || 0;
+        // discount_type "1": manatla endirim, başqa dəyər: faizlə; saytda göstərilən son qiymət belə hesablanır
+        const price = !p.discount_type ? p.price : String(p.discount_type) === '1' ? p.price - off : p.price * (1 - off / 100);
+        return {
+          kateqoriya: 'Musiqi alətləri',
+          başlıq: p.title.trim(),
+          qısa_təsvir: ['promusic.az', type].filter(Boolean).join(' · '),
+          brend: p.brand?.name ?? '',
+          qiymət: Math.round(price * 100) / 100,
+          şəhər: 'Bakı',
+          açar_sözlər: ['promusic.az', type.toLocaleLowerCase('az')].filter(Boolean).join(', '),
+          mənbə_link: `https://promusic.az/${p.slug}`,
+          şəkil_link: p.image ?? '',
+          id: `promusic-${p.id}`,
+        };
+      });
+  });
+
+/** royal.az (Shopify): kolleksiya səhifəsindəki "collection_viewed" məlumatında məhsulların adı, markası və son qiyməti var */
+const royal = (lists) =>
+  collect(lists, async (path) => {
+    const html = (await get(`https://royal.az/collections/${path}`)).replace(/\\"/g, '"').replace(/\\\//g, '/');
+    const start = html.indexOf('"productVariants":[', html.indexOf('collection_viewed'));
+    if (start < 0) return [];
+    // Massivin sonunu mötərizələri sayaraq tapırıq (sətirlərin içindəkilər sayılmır)
+    const from = start + '"productVariants":'.length;
+    let depth = 0;
+    let quoted = false;
+    let end = from;
+    for (; end < html.length; end++) {
+      const ch = html[end];
+      if (ch === '"') quoted = !quoted;
+      else if (!quoted && ch === '[') depth++;
+      else if (!quoted && ch === ']' && --depth === 0) break;
+    }
+    const found = html.slice(from, end + 1).matchAll(/\{"price":\{"amount":([\d.]+),"currencyCode":"AZN"\},"product":\{"title":"(.*?)","vendor":"(.*?)","id":"(\d+)".*?"url":"([^"?]+)[^"]*","type":"(.*?)"\}.*?"image":\{"src":"([^"]*)"/g);
+    return [...found]
+      .filter(([, amount]) => Number(amount) > 0)
+      .map(([, amount, title, vendor, id, url, type, image]) => ({
+        kateqoriya: 'Musiqi alətləri',
+        başlıq: decode(title),
+        qısa_təsvir: ['royal.az', decode(type)].filter(Boolean).join(' · '),
+        brend: decode(vendor),
+        qiymət: Number(amount),
+        şəhər: 'Bakı',
+        açar_sözlər: ['royal.az', decode(type).toLocaleLowerCase('az')].filter(Boolean).join(', '),
+        mənbə_link: `https://royal.az${url}`,
+        şəkil_link: image.startsWith('//') ? `https:${image}` : image,
+        id: `royal-${id}`,
+      }));
+  });
+
 /** Nuxt-un __NUXT_DATA__ formatını (indekslərlə bağlanmış massiv) adi obyektə çevirir */
 function nuxtData(html) {
   const m = html.match(/<script[^>]*id="__NUXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
@@ -416,6 +505,19 @@ const CONSOLE = /ps ?[2-5]|playstation|xbox|nintendo|switch|steam deck|oyun disk
 /** Bundan az yazılan maaş günlükdür, saytda isə maaş aylıq göstərilir */
 const MIN_SALARY = 200;
 
+/** Yalnız alətlər: sim, çexol, kabel və digər aksesuar bölmələri götürülmür */
+const PROMUSIC_LISTS = [
+  '44-klassik-gitara', 'elektro-klassik', '43-klassik-gitara', 'st-gitara', 't-gitara', 'lp-gitara', 'sg-gitara', 'jm-gitara1', 'js-gitara', 'es-gitara',
+  'elektro-akustik-gitara', '41-akustik-gitara', '40-akustik-gitara', '38-akustik-gitara', '36-akustik-gitara', 'bass-gitaralar', 'soprano', 'konsert', 'tenor',
+  'pianolar', 'sehne-pianolari', 'Royal', 'sintezatorlar', 'elektron-barabanlar', 'akustik-barabanlar', 'kajon', 'djembe', 'akustik-skripka', 'elektro-skripka',
+  'violoncel', 'viola', 'saksofonlar', 'trampet', 'fleyta', 'harmonika', 'melodika', 'elektron-nefes-aletleri',
+];
+const ROYAL_LISTS = [
+  'klassik-gitaralar', 'klassik-gitaralar?page=2', 'akustik-gitaralar', 'akustik-gitaralar?page=2', 'elektro-gitaralar', 'elektro-gitaralar?page=2', 'bass-gitaralar',
+  'ukulele', 'elektron-piano', 'elektron-piano?page=2', 'akustik-piano', 'akustik-royallar', 'sintezatorlar', 'elektron-drum', 'skripkalar', 'violoncel-satisi',
+  'milli-al%C9%99tl%C9%99r', 'tar', 'kamanca', 'nagaralar', 'saksafon', 'klarinet', 'truba', 'fleytalar',
+];
+
 const JOBS = [
   ['turbo.az avtomobillər', () => turbo(8)],
   ['bina.az əmlak', () => bina(80)],
@@ -459,6 +561,8 @@ const JOBS = [
   ['iticket.az sirk', () => iticket('circus', 'Film', { label: 'Sirk', limit: 5 })],
   ['iticket.az turlar', () => iticket('tourism', 'Səyahət', { label: 'Tur', limit: 25 })],
   ['wolt restoranlar', () => wolt(30)],
+  ['promusic.az musiqi alətləri', () => promusic(PROMUSIC_LISTS)],
+  ['royal.az musiqi alətləri', () => royal(ROYAL_LISTS)],
 ];
 
 const COLUMNS = ['kateqoriya', 'başlıq', 'qısa_təsvir', 'brend', 'qiymət', 'şəhər', 'elan_növü', 'otaq', 'göstərici', 'reytinq', 'rəy_sayı', 'etibarlılıq', 'xüsusiyyətlər', 'açar_sözlər', 'üstünlüklər', 'çatışmazlıqlar', 'mənbə_link', 'şəkil_link', 'id'];
@@ -532,11 +636,12 @@ const GONE_TEXT = [
  * (sayt cavab vermədi, blokladı və s. — belə elanlara toxunulmur).
  */
 export async function checkListing(url) {
-  if (blocked.has(new URL(url).host)) return 'unknown';
-  await sleep(DELAY_MS);
+  const { host } = new URL(url);
+  if (blocked.has(host)) return 'unknown';
+  await sleep(delayFor(host));
   let res;
   try {
-    res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS), headers: { 'User-Agent': UA, 'Accept-Language': 'az,en;q=0.8' } });
+    res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS), headers: headersFor(host) });
   } catch {
     return 'unknown';
   }
