@@ -48,3 +48,9 @@ export function trendRange(points: PricePoint[]): { from: string; to: string } |
   const dates = [...new Set(points.map((p) => p.date))].sort();
   return dates.length ? { from: label(dates[0]), to: label(dates[dates.length - 1]) } : null;
 }
+
+/** Bazada hazır hesablanmış indeks (upgrade-v14.sql): iki fərqli gün yoxdursa, null */
+export function serverTrend(points: { date: string; values: Partial<Record<DataCategoryId, number>> }[]): { rows: TrendRow[]; range: { from: string; to: string } } | null {
+  if (points.length < 2) return null;
+  return { rows: points.map((p) => ({ month: label(p.date), ...p.values })), range: { from: label(points[0].date), to: label(points[points.length - 1].date) } };
+}

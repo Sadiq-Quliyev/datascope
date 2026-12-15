@@ -1,7 +1,7 @@
 import { Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { EmptyNote, Panel } from '../../components/Widgets';
-import { DATA_CATEGORIES, ITEMS, getCategory, getItem } from '../../data/mockData';
+import { DATA_CATEGORIES, categoryStats, getCategory, getItem } from '../../data/mockData';
 import { fetchAdminStats, fmtDate } from '../../lib/api';
 import type { AdminStats } from '../../lib/api';
 import { fmtAZN } from '../../lib/format';
@@ -41,18 +41,16 @@ export function OverviewTab({ reviews, dataVersion }: Props) {
   const byCategory = useMemo(
     () =>
       DATA_CATEGORIES.map((id) => {
-        const list = ITEMS.filter((i) => i.category === id);
-        const prices = list.map((i) => i.price).sort((a, b) => a - b);
-        const rated = list.filter((i) => i.rating > 0);
+        const s = categoryStats(id);
         return {
           id,
           name: getCategory(id)?.name ?? id,
-          count: list.length,
-          min: prices[0] ?? 0,
-          median: prices.length ? prices[Math.floor(prices.length / 2)] : 0,
-          max: prices[prices.length - 1] ?? 0,
-          rating: rated.length ? rated.reduce((s, i) => s + i.rating, 0) / rated.length : 0,
-          incomplete: list.filter((i) => !i.city || !i.specs.length || !i.tags.length).length,
+          count: s?.count ?? 0,
+          min: s?.min ?? 0,
+          median: s?.median ?? 0,
+          max: s?.max ?? 0,
+          rating: s?.rating ?? 0,
+          incomplete: s?.incomplete ?? 0,
         };
       }),
     // dataVersion: elanlar dəyişəndə yenidən hesablanır

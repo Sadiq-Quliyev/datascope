@@ -40,7 +40,7 @@ type Existing = { id: string; price: number; url: string | null };
 async function existingListings(): Promise<Existing[]> {
   const out: Existing[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await db.from('listings').select('id, price, source_url').range(from, from + 999);
+    const { data, error } = await db.from('listings').select('id, price, source_url').order('id').range(from, from + 999);
     if (error) throw new Error(`Bazadan oxumaq alınmadı: ${error.message}`);
     out.push(...(data ?? []).map((r) => ({ id: String(r.id), price: Number(r.price), url: r.source_url ? String(r.source_url) : null })));
     if (!data || data.length < 1000) return out;
@@ -125,6 +125,12 @@ async function main() {
       break;
     }
   }
+
+  console.log('5. Axtarış indeksi yenilənir...');
+  const { data: indexed, error: indexError } = await db.rpc('refresh_search_index', { p_full: true });
+  if (indexError) {
+    console.log(/Could not find|does not exist/i.test(indexError.message) ? '   ötürüldü: supabase/upgrade-v14.sql hələ işə salınmayıb' : `   yenilənmədi: ${indexError.message}`);
+  } else console.log(indexed === -1 ? '   ötürüldü: başqa yeniləmə gedir' : `   ${indexed} elan axtarışdadır`);
 
   console.log(`\nHazırdır: ${items.length} elan (${added} yeni, ${repriced} qiyməti dəyişib), ${removed} satışdan çıxmış elan silindi.`);
 }

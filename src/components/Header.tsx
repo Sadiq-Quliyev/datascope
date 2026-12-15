@@ -1,9 +1,9 @@
 import { Bell, ChevronDown, Globe, Languages, LogIn, LogOut, MapPin, Megaphone, Menu, Mic, Search, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { CATEGORIES, COUNTRIES, ITEMS } from '../data/mockData';
+import { CATEGORIES, COUNTRIES, categoryStats, itemCities as knownCities } from '../data/mockData';
 import { LANGS, t } from '../lib/i18n';
-import { runSearch } from '../lib/searchEngine';
+import { RATING_STEPS, RELIABILITY_STEPS, facetCounts } from '../lib/listingSource';
 import type { Lang } from '../lib/i18n';
 import type { CategoryId, Filters } from '../types';
 
@@ -25,6 +25,8 @@ interface Props {
   onCity: (city: string) => void;
   onLang: (lang: Lang) => void;
   onSearch: (query: string) => void;
+  /** Elanlar yenilənəndə artır */
+  dataVersion: number;
   onApplyFilters: (patch: Partial<Filters>) => void;
   onToast: (text: string) => void;
 }
@@ -56,7 +58,7 @@ function Select({ icon, value, options, onChange, label, display = t }: { icon: 
   );
 }
 
-export function Header({ query, country, city, filters, userEmail, isAdmin, notifications, onOpenNotification, onAdmin, onPostListing, onSignIn, onSignOut, onMenu, onCity, onLang, lang, onSearch, onApplyFilters, onToast }: Props) {
+export function Header({ query, country, city, filters, userEmail, isAdmin, notifications, onOpenNotification, onAdmin, onPostListing, onSignIn, onSignOut, onMenu, onCity, onLang, lang, onSearch, dataVersion, onApplyFilters, onToast }: Props) {
   const [text, setText] = useState(query);
   const [listening, setListening] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -78,15 +80,26 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
   };
 
   // Elanlarda rast gəlinən şəhərlər (süzgəc paneli üçün)
-  const itemCities = filtersOpen ? [...new Set(ITEMS.map((i) => i.city).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'az')) : [];
+  const itemCities = filtersOpen ? knownCities() : [];
   if (filters.city && filtersOpen && !itemCities.includes(filters.city)) itemCities.unshift(filters.city);
 
   // Süzgəc seçimlərinin yanında neçə elan qalacağı göstərilir; 0 olan seçim deaktiv olur
-  const countWith = (patch: Partial<Filters>) => (filtersOpen ? runSearch({ ...filters, ...patch }).length : 0);
-  const hasRating = filtersOpen && ITEMS.some((i) => i.rating > 0);
-  const hasReliability = filtersOpen && ITEMS.some((i) => i.reliability > 0);
-  const ratingOptions = [3, 4, 4.5].map((n) => ({ n, count: countWith({ minRating: n }) }));
-  const reliabilityOptions = [60, 70, 80, 90].map((n) => ({ n, count: countWith({ minReliability: n }) }));
+  const [counts, setCounts] = useState<Awaited<ReturnType<typeof facetCounts>> | null>(null);
+  useEffect(() => {
+    if (!filtersOpen) return;
+    let cancelled = false;
+    setCounts(null);
+    facetCounts(filters)
+      .then((c) => !cancelled && setCounts(c))
+      .catch(() => undefined); // saylar yüklənməsə, süzgəclər saysız işləyir
+    return () => {
+      cancelled = true;
+    };
+  }, [filtersOpen, filters, dataVersion]);
+  const hasRating = filtersOpen && CATEGORIES.some((c) => (categoryStats(c.id)?.rating ?? 0) > 0);
+  const hasReliability = filtersOpen && CATEGORIES.some((c) => (categoryStats(c.id)?.reliability ?? 0) > 0);
+  const ratingOptions = RATING_STEPS.map((n) => ({ n, count: counts?.rating[String(n)] }));
+  const reliabilityOptions = RELIABILITY_STEPS.map((n) => ({ n, count: counts?.reliability[String(n)] }));
 
   const activeCount = [
     filters.category,
@@ -365,7 +378,7 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
                 <option value="">{hasRating ? t('İstənilən') : t('Məlumat yoxdur')}</option>
                 {ratingOptions.map(({ n, count }) => (
                   <option key={n} value={n} disabled={count === 0 && filters.minRating !== n}>
-                    {t('{n}★ və yuxarı', { n })} ({count})
+                    {t('{n}★ və yuxarı', { n })} {count !== undefined && `(${count})`}
                   </option>
                 ))}
               </select>
@@ -383,7 +396,7 @@ export function Header({ query, country, city, filters, userEmail, isAdmin, noti
                 <option value="">{hasReliability ? t('İstənilən') : t('Məlumat yoxdur')}</option>
                 {reliabilityOptions.map(({ n, count }) => (
                   <option key={n} value={n} disabled={count === 0 && filters.minReliability !== n}>
-                    {n}+ ({count})
+                    {n}+ {count !== undefined && `(${count})`}
                   </option>
                 ))}
               </select>

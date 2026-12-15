@@ -1,14 +1,16 @@
 import { Link2, Printer, Star } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ItemCard } from '../components/ItemCard';
 import { ComparisonTable, EmptyNote, Panel, ScatterWidget, SentimentDonut, TopPick } from '../components/Widgets';
-import { DATA_CATEGORIES, ITEMS, POPULAR_SEARCHES, PRICE_TRENDS, REVIEWS, getCategory, getItem } from '../data/mockData';
+import { POPULAR_SEARCHES, PRICE_TRENDS, REVIEWS, categoryStats, filledCategories, getCategory, getItem, totalCount } from '../data/mockData';
+import { fetchTrend } from '../lib/api';
 import { fmtAZN, fmtCompact, fmtNumber } from '../lib/format';
 import { t, t as tr } from '../lib/i18n';
-import { matchScore, metaForItems, runSearch } from '../lib/searchEngine';
-import { buildTrend, trendRange } from '../lib/trends';
-import type { DataCategoryId, Item, PricePoint, Review, ViewId } from '../types';
+import { isServerSearch, searchListings } from '../lib/listingSource';
+import { matchScore, metaForItems } from '../lib/searchEngine';
+import { buildTrend, serverTrend, trendRange } from '../lib/trends';
+import type { DataCategoryId, Item, PricePoint, Review, SearchResult, ViewId } from '../types';
 
 type Mode = Exclude<ViewId, 'home' | 'search' | 'chat' | 'favorites' | 'admin'>;
 
@@ -19,6 +21,8 @@ interface Props {
   history: PricePoint[];
   compareItems: Item[];
   results: Item[];
+  /** Elanlar yenilənəndə artır */
+  dataVersion: number;
   favorites: string[];
   compareIds: string[];
   onToggleFavorite: (id: string) => void;
@@ -50,8 +54,24 @@ const SERIES: { key: DataCategoryId; color: string }[] = [
   { key: 'travel', color: '#4ADE80' },
 ];
 
-/** Elanı olan kateqoriyalar (boş kateqoriyalar analitikada göstərilmir). */
-const filledCategories = () => DATA_CATEGORIES.filter((id) => ITEMS.some((i) => i.category === id));
+/** Analizdə qrafikə düşən elanlar: yüzlərlə sütun oxunmur */
+const CHART_ITEMS = 30;
+
+/** Kateqoriyanın (null: hamısının) ən uyğun elanları və sayları */
+function useTop(category: DataCategoryId | null, limit: number, dataVersion: number): SearchResult | null {
+  const [state, setState] = useState<{ key: string; result: SearchResult } | null>(null);
+  const key = `${category}:${limit}:${dataVersion}`;
+  useEffect(() => {
+    let cancelled = false;
+    searchListings({ category, terms: [] }, { limit })
+      .then((result) => !cancelled && setState({ key, result }))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [key]);
+  return state?.key === key ? state.result : null;
+}
 
 const axisTick = { fill: '#94A3B8', fontSize: 11 };
 const tipStyle = { background: 'rgb(var(--c-panel))', border: '1px solid rgb(var(--c-line))', borderRadius: 12, fontSize: 12, color: 'rgb(var(--c-text))' };
@@ -89,37 +109,31 @@ function Kpi({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Analytics() {
+function Analytics({ dataVersion }: { dataVersion: number }) {
   const [chosen, setCat] = useState<DataCategoryId | null>(null);
   const filled = filledCategories();
   const cat: DataCategoryId = chosen && filled.includes(chosen) ? chosen : filled[0] ?? 'cars';
   const meta = getCategory(cat);
-  const items = ITEMS.filter((i) => i.category === cat);
-  if (items.length === 0) return <EmptyNote>{t('Analiz üçün hələ elan yoxdur.')}</EmptyNote>;
-  const avg = (pick: (i: Item) => number) => items.reduce((n, i) => n + pick(i), 0) / items.length;
-  /** Yalnız məlumatı olan elanlar üzrə orta (0 = məlumat yoxdur). Heç biri yoxdursa null. */
-  const avgKnown = (pick: (i: Item) => number) => {
-    const known = items.map(pick).filter((v) => v > 0);
-    return known.length ? known.reduce((n, v) => n + v, 0) / known.length : null;
-  };
-  const rating = avgKnown((i) => i.rating);
-  const reliability = avgKnown((i) => i.reliability);
+  const stats = categoryStats(cat);
+  const top = useTop(cat, CHART_ITEMS, dataVersion);
+  if (!stats) return <EmptyNote>{t('Analiz üçün hələ elan yoxdur.')}</EmptyNote>;
+  const items = top?.items ?? [];
   const byPrice = [...items].sort((a, b) => a.price - b.price).map((i) => ({ name: i.title, price: i.price, deal: i.deal }));
   const byRel = [...items].sort((a, b) => b.reliability - a.reliability).map((i) => ({ name: i.title, reliability: i.reliability }));
-  const best = runSearch({ category: cat, terms: [] })[0];
+  const best = items[0];
   const mixed = cat === 'realestate';
 
   return (
     <div className="space-y-5">
       <CategoryTabs value={cat} onChange={setCat} />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi label={t('Elan sayı')} value={String(items.length)} />
-        <Kpi label={mixed ? t('Orta kirayə (aylıq)') : t('Orta qiymət')} value={fmtAZN(mixed ? items.filter((i) => i.deal === 'rent').reduce((n, i, _, a) => n + i.price / a.length, 0) : avg((i) => i.price))} />
-        <Kpi label={t('Orta reytinq')} value={rating === null ? '—' : rating.toFixed(2)} />
-        <Kpi label={t('Orta AI etibarlılıq balı')} value={reliability === null ? '—' : `${Math.round(reliability)}/100`} />
+        <Kpi label={t('Elan sayı')} value={String(stats.count)} />
+        <Kpi label={mixed ? t('Orta kirayə (aylıq)') : t('Orta qiymət')} value={mixed ? (stats.avgRent === null ? '—' : fmtAZN(stats.avgRent)) : fmtAZN(stats.avg)} />
+        <Kpi label={t('Orta reytinq')} value={stats.rating === null ? '—' : stats.rating.toFixed(2)} />
+        <Kpi label={t('Orta AI etibarlılıq balı')} value={stats.reliability === null ? '—' : `${Math.round(stats.reliability)}/100`} />
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 2xl:grid-cols-2">
-        <Panel title={t('Elanlar üzrə qiymət (AZN)')} hint={mixed ? t('Kirayə aylıq, satış tam qiymətlə; loqarifmik şkala') : t('Ucuzdan bahaya')}>
+        <Panel title={t('Elanlar üzrə qiymət (AZN)')} hint={mixed ? t('Kirayə aylıq, satış tam qiymətlə; loqarifmik şkala') : t('Ən uyğun {n} elan, ucuzdan bahaya', { n: byPrice.length })}>
           <div style={{ height: Math.max(260, byPrice.length * 30) }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={byPrice} layout="vertical" margin={{ left: 8, right: 16 }}>
@@ -142,7 +156,7 @@ function Analytics() {
             </div>
           )}
         </Panel>
-        <Panel title={t('AI etibarlılıq balı')} hint={t('Yüksəkdən aşağıya')}>
+        <Panel title={t('AI etibarlılıq balı')} hint={t('Ən uyğun {n} elan', { n: byRel.length })}>
           <div style={{ height: Math.max(260, byRel.length * 30) }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={byRel} layout="vertical" margin={{ left: 8, right: 16 }}>
@@ -158,16 +172,32 @@ function Analytics() {
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 2xl:grid-cols-2">
         <ScatterWidget items={items} meta={meta} highlightId={best?.id} />
-        <SentimentDonut items={items} focus={best} />
+        <SentimentDonut items={items} summary={top ?? undefined} focus={best} />
       </div>
     </div>
   );
 }
 
 function Trends({ onSearch, live, history }: { onSearch: (q: string) => void; live: boolean; history: PricePoint[] }) {
-  const real = live ? buildTrend(history) : null;
+  const server = live && isServerSearch();
+  const [ready, setReady] = useState<ReturnType<typeof serverTrend>>(null);
+  const [loading, setLoading] = useState(server);
+  useEffect(() => {
+    if (!server) return;
+    let cancelled = false;
+    setLoading(true);
+    fetchTrend()
+      .then((points) => !cancelled && setReady(serverTrend(points)))
+      .catch(() => undefined)
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [server]);
+  if (loading) return <EmptyNote>{t('Yüklənir...')}</EmptyNote>;
+  const real = server ? (ready?.rows ?? null) : live ? buildTrend(history) : null;
   const data: Record<string, number | string>[] = real ?? PRICE_TRENDS;
-  const range = real ? trendRange(history) : null;
+  const range = server ? (ready?.range ?? null) : real ? trendRange(history) : null;
   const first = data[0];
   const last = data[data.length - 1];
   const series = SERIES.filter((s) => data.some((r) => typeof r[s.key] === 'number'));
@@ -236,26 +266,34 @@ function Trends({ onSearch, live, history }: { onSearch: (q: string) => void; li
   );
 }
 
-function Recommendations({ onCategory }: { onCategory: (id: DataCategoryId) => void }) {
+function Recommendation({ id, dataVersion, onCategory }: { id: DataCategoryId; dataVersion: number; onCategory: (id: DataCategoryId) => void }) {
+  const cat = getCategory(id);
+  const top = useTop(id, 1, dataVersion);
+  return (
+    <div className="space-y-2">
+      <h2 className="flex items-center gap-2 text-sm font-semibold text-white">{cat && <cat.icon size={16} className="text-sky2" />} {cat && t(cat.name)}</h2>
+      {top ? (
+        <TopPick
+          item={top.items[0] ?? null}
+          action={
+            <button type="button" className="btn-ghost w-full" onClick={() => onCategory(id)}>
+              {t('Bu kateqoriyanın bütün nəticələri')}
+            </button>
+          }
+        />
+      ) : (
+        <div className="card h-40 animate-pulse" role="status" aria-label={t('Yüklənir...')} />
+      )}
+    </div>
+  );
+}
+
+function Recommendations({ onCategory, dataVersion }: { onCategory: (id: DataCategoryId) => void; dataVersion: number }) {
   return (
     <div className="grid gap-5 lg:grid-cols-2">
-      {filledCategories().map((id) => {
-        const cat = getCategory(id);
-        const best = runSearch({ category: id, terms: [] })[0] ?? null;
-        return (
-          <div key={id} className="space-y-2">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-white">{cat && <cat.icon size={16} className="text-sky2" />} {cat && t(cat.name)}</h2>
-            <TopPick
-              item={best}
-              action={
-                <button type="button" className="btn-ghost w-full" onClick={() => onCategory(id)}>
-                  {t('Bu kateqoriyanın bütün nəticələri')}
-                </button>
-              }
-            />
-          </div>
-        );
-      })}
+      {filledCategories().map((id) => (
+        <Recommendation key={id} id={id} dataVersion={dataVersion} onCategory={onCategory} />
+      ))}
     </div>
   );
 }
@@ -267,7 +305,8 @@ const TONE_CLASS: Record<Review['tone'], string> = {
   negative: 'bg-rose-500/15 text-rose-300',
 };
 
-function Reviews({ live, realReviews }: { live: boolean; realReviews: Review[] }) {
+function Reviews({ live, realReviews, dataVersion }: { live: boolean; realReviews: Review[]; dataVersion: number }) {
+  const top = useTop(null, 1, dataVersion);
   const source = live ? realReviews : REVIEWS;
   const [tone, setTone] = useState<Review['tone'] | 'all'>('all');
   const list = source.filter((r) => tone === 'all' || r.tone === tone);
@@ -321,7 +360,7 @@ function Reviews({ live, realReviews }: { live: boolean; realReviews: Review[] }
         })}
       </div>
       <aside>
-        <SentimentDonut items={ITEMS} focus={[...ITEMS].sort((a, b) => matchScore(b) - matchScore(a))[0]} />
+        {top && <SentimentDonut items={top.items} summary={top} focus={top.items[0]} />}
       </aside>
     </div>
   );
@@ -399,14 +438,14 @@ export function InsightsView(p: Props) {
           )}
         </div>
       )}
-      {p.mode === 'analytics' && <Analytics />}
+      {p.mode === 'analytics' && <Analytics dataVersion={p.dataVersion} />}
       {p.mode === 'trends' && <Trends onSearch={p.onSearch} live={p.live} history={p.history} />}
-      {p.mode === 'recommendations' && <Recommendations onCategory={p.onCategory} />}
-      {p.mode === 'reviews' && <Reviews live={p.live} realReviews={p.reviews} />}
+      {p.mode === 'recommendations' && <Recommendations onCategory={p.onCategory} dataVersion={p.dataVersion} />}
+      {p.mode === 'reviews' && <Reviews live={p.live} realReviews={p.reviews} dataVersion={p.dataVersion} />}
       <p className="text-[11px] text-slate-600">
         {p.live
-          ? t('Elanlar, saytda yazılmış rəylər və qiymət tarixçəsi canlı bazadan gəlir ({n} elan).', { n: ITEMS.length })
-          : t('Bütün rəqəmlər nümayiş üçün hazırlanmış süni məlumatdır. {k} kateqoriya üzrə {n} elan.', { k: filledCategories().length, n: ITEMS.length })}
+          ? t('Elanlar, saytda yazılmış rəylər və qiymət tarixçəsi canlı bazadan gəlir ({n} elan).', { n: totalCount() })
+          : t('Bütün rəqəmlər nümayiş üçün hazırlanmış süni məlumatdır. {k} kateqoriya üzrə {n} elan.', { k: filledCategories().length, n: totalCount() })}
       </p>
     </div>
   );

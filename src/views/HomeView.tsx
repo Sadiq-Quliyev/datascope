@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Cityscape } from '../components/Cityscape';
 import { Panel } from '../components/Widgets';
-import { CATEGORIES, EXAMPLE_QUERIES, ITEMS, POPULAR_SEARCHES, getCategory } from '../data/mockData';
+import { CATEGORIES, EXAMPLE_QUERIES, POPULAR_SEARCHES, categoryCount, filledCategories, getCategory, totalCount } from '../data/mockData';
 import { t } from '../lib/i18n';
 import { fmtNumber } from '../lib/format';
 import type { CategoryId, Filters, ViewId } from '../types';
@@ -78,11 +78,11 @@ export function HomeView({ city, recent, onSearch, onCategory, onNavigate, onQui
         <section>
           <div className="mb-3 flex items-baseline justify-between">
             <h2 className="text-lg font-semibold text-white">{t('Kateqoriyalar')}</h2>
-            <span className="text-xs text-slate-500">{t('{n} elan, {k} kateqoriyada', { n: ITEMS.length, k: CATEGORIES.filter((c) => ITEMS.some((i) => i.category === c.id)).length })}</span>
+            <span className="text-xs text-slate-500">{t('{n} elan, {k} kateqoriyada', { n: totalCount(), k: filledCategories().length })}</span>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {CATEGORIES.map((c) => {
-              const count = ITEMS.filter((i) => i.category === c.id).length;
+              const count = categoryCount(c.id);
               return (
                 <button
                   key={c.id}

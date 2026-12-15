@@ -1,11 +1,11 @@
-import { Languages, SearchX, X } from 'lucide-react';
+import { Languages, Loader2, SearchX, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ItemCard } from '../components/ItemCard';
 import { ComparisonTable, ScatterWidget, SentimentDonut, TopPick } from '../components/Widgets';
 import { categoryCount, getCategory } from '../data/mockData';
 import { chipsFor, metaForItems } from '../lib/searchEngine';
 import { t } from '../lib/i18n';
-import type { Filters, Item, QueryLang, ViewId } from '../types';
+import type { Filters, Item, QueryLang, SearchResult, ViewId } from '../types';
 
 const LANG_LABEL: Record<QueryLang, string> = { az: 'Azərbaycan dili', en: 'İngilis dili', ru: 'Rus dili' };
 
@@ -21,7 +21,10 @@ interface Props {
   /** Düzəlişsiz, yazıldığı kimi axtar */
   onSearchOriginal: (text: string) => void;
   filters: Filters;
-  results: Item[];
+  result: SearchResult;
+  loading: boolean;
+  /** Siyahını ən azı bu qədər elana uzadır */
+  onLoadMore: (count: number) => Promise<void>;
   compareItems: Item[];
   compareIds: string[];
   favorites: string[];
@@ -35,15 +38,30 @@ interface Props {
 export function SearchView(p: Props) {
   // Yüzlərlə kart birdən çəkilməsin: nəticələr hissə-hissə açılır, yeni axtarışda əvvəldən başlayır
   const [shown, setShown] = useState(FIRST);
-  useEffect(() => setShown(FIRST), [p.filters]);
+  const [more, setMore] = useState<'idle' | 'busy' | 'failed'>('idle');
+  useEffect(() => {
+    setShown(FIRST);
+    setMore('idle');
+  }, [p.filters]);
+  const results = p.result.items;
+  const showMore = async () => {
+    setMore('busy');
+    try {
+      await p.onLoadMore(shown + STEP);
+      setShown((n) => n + STEP);
+      setMore('idle');
+    } catch {
+      setMore('failed');
+    }
+  };
   const chips = chipsFor(p.filters);
   const cat = getCategory(p.filters.category);
-  const meta = metaForItems(p.results);
-  const top = p.filters.cheapFirst ? null : p.results[0] ?? null;
-  const pick = p.results[0] ?? null;
-  const visible = p.results.slice(0, shown);
-  const remaining = p.results.length - visible.length;
-  const tableItems = p.compareItems.length >= 2 ? p.compareItems : p.results.slice(0, 3);
+  const meta = getCategory(p.result.category);
+  const top = p.filters.cheapFirst ? null : results[0] ?? null;
+  const pick = results[0] ?? null;
+  const visible = results.slice(0, shown);
+  const remaining = p.result.total - visible.length;
+  const tableItems = p.compareItems.length >= 2 ? p.compareItems : results.slice(0, 3);
   const tableMeta = metaForItems(tableItems);
 
   return (
@@ -52,7 +70,7 @@ export function SearchView(p: Props) {
         <header>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h1 className="text-xl font-bold text-white">{p.query ? `“${p.query}”` : cat ? t(cat.name) : t('Bütün elanlar')}</h1>
-            <span className="num text-sm text-slate-400">{t('{n} nəticə', { n: p.results.length })}</span>
+            {!p.loading && <span className="num text-sm text-slate-400">{t('{n} nəticə', { n: p.result.total })}</span>}
             {p.query && (
               <span className="chip ml-auto !py-1">
                 <Languages size={13} className="text-sky2" /> {t('Sorğu dili')}: {t(LANG_LABEL[p.lang])}
@@ -79,13 +97,13 @@ export function SearchView(p: Props) {
               </button>
             </p>
           )}
-          {p.query && !p.understood && (
+          {p.query && !p.understood && !p.loading && (
             <p className="mt-2 text-sm text-rate">
               {t('Sorğudan süzgəc çıxarmaq mümkün olmadı, ona görə bütün elanlar göstərilir. Kateqoriya, büdcə və ya şəhər əlavə edin.')}
             </p>
           )}
 
-          {chips.length > 0 && (
+          {chips.length > 0 && !p.loading && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <span className="text-xs text-slate-500">{t('AI-ın sorğudan çıxardığı süzgəclər:')}</span>
               {chips.map((c) => (
@@ -105,7 +123,12 @@ export function SearchView(p: Props) {
           )}
         </header>
 
-        {p.results.length === 0 ? (
+        {p.loading ? (
+          <div className="card grid place-items-center gap-3 px-6 py-14 text-sm text-slate-400" role="status">
+            <Loader2 size={28} className="animate-spin text-sky2" />
+            {t('Axtarılır...')}
+          </div>
+        ) : results.length === 0 ? (
           <div className="card grid place-items-center gap-3 px-6 py-14 text-center">
             <SearchX size={34} className="text-slate-500" />
             {cat && categoryCount(cat.id) === 0 ? (
@@ -140,8 +163,9 @@ export function SearchView(p: Props) {
               ))}
             </div>
             {remaining > 0 && (
-              <button type="button" className="btn-ghost w-full justify-center" onClick={() => setShown((n) => n + STEP)}>
-                {t('Daha {n} nəticə göstər', { n: Math.min(STEP, remaining) })}
+              <button type="button" className="btn-ghost w-full justify-center" onClick={showMore} disabled={more === 'busy'}>
+                {more === 'busy' && <Loader2 size={15} className="animate-spin" />}
+                {more === 'failed' ? t('Yüklənmədi, yenidən cəhd et') : t('Daha {n} nəticə göstər', { n: Math.min(STEP, remaining) })}
               </button>
             )}
 
@@ -151,23 +175,25 @@ export function SearchView(p: Props) {
                 meta={tableMeta}
                 title={p.compareItems.length >= 2 ? t('Müqayisə cədvəli: seçdikləriniz') : t('Müqayisə cədvəli: ilk 3 nəticə')}
               />
-              <ScatterWidget items={p.results} meta={meta} highlightId={pick?.id} />
+              <ScatterWidget items={results} meta={meta} highlightId={pick?.id} />
             </div>
           </>
         )}
       </div>
 
-      <aside className="space-y-5">
-        <TopPick
-          item={pick}
-          action={
-            <button type="button" className="btn-ghost w-full" onClick={() => p.onNavigate('chat')}>
-              {t('Bu nəticələr haqqında AI-dan soruş')}
-            </button>
-          }
-        />
-        <SentimentDonut items={p.results} focus={pick} />
-      </aside>
+      {!p.loading && (
+        <aside className="space-y-5">
+          <TopPick
+            item={pick}
+            action={
+              <button type="button" className="btn-ghost w-full" onClick={() => p.onNavigate('chat')}>
+                {t('Bu nəticələr haqqında AI-dan soruş')}
+              </button>
+            }
+          />
+          <SentimentDonut items={results} summary={p.result} focus={pick} />
+        </aside>
+      )}
     </div>
   );
 }

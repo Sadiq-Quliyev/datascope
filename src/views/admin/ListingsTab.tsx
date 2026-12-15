@@ -1,14 +1,12 @@
 import { Copy, Download, FileJson, Loader2, Percent, Pencil, Search, Trash2, Upload, X } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { EmptyNote, Panel } from '../../components/Widgets';
-import { DATA_CATEGORIES, ITEMS, getCategory } from '../../data/mockData';
+import { DATA_CATEGORIES, getCategory, getItem, totalCount } from '../../data/mockData';
 import { adjustPrices, deleteListing, deleteListings, importListingsJson, itemToRow, rowToItem } from '../../lib/api';
 import { fmtPrice } from '../../lib/format';
-import { normalize } from '../../lib/searchEngine';
-import type { DataCategoryId, Item } from '../../types';
+import { ensureItems, fetchAllMatching, searchListings } from '../../lib/listingSource';
+import type { DataCategoryId, Filters, Item, SortKey } from '../../types';
 import { ListingForm } from './ListingForm';
-
-type SortKey = 'title' | 'price-asc' | 'price-desc' | 'rating' | 'reliability';
 
 const SORTS: { id: SortKey; label: string }[] = [
   { id: 'title', label: 'Ada görə' },
@@ -17,14 +15,6 @@ const SORTS: { id: SortKey; label: string }[] = [
   { id: 'rating', label: 'Reytinqə görə' },
   { id: 'reliability', label: 'Etibarlılığa görə' },
 ];
-
-const compare: Record<SortKey, (a: Item, b: Item) => number> = {
-  title: (a, b) => a.title.localeCompare(b.title, 'az'),
-  'price-asc': (a, b) => a.price - b.price,
-  'price-desc': (a, b) => b.price - a.price,
-  rating: (a, b) => b.rating - a.rating,
-  reliability: (a, b) => b.reliability - a.reliability,
-};
 
 function download(name: string, text: string, type: string) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -73,17 +63,49 @@ export function ListingsTab({ dbEmpty, dataVersion, onChanged, onToast }: Props)
   const [bulkConfirm, setBulkConfirm] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [percent, setPercent] = useState('');
-  const [shown, setShown] = useState(STEP);
+  const [rows, setRows] = useState<Item[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const rows = useMemo(() => {
-    const q = normalize(filter);
-    return ITEMS.filter((i) => (cat === 'all' || i.category === cat) && (!q || normalize(`${i.title} ${i.brand} ${i.city} ${i.id}`).includes(q))).sort(compare[sort]);
-    // dataVersion asılılıqdadır: canlı bazadan yeni siyahı gələndə cədvəl yenilənir
+  const filters = (): Filters => ({ category: cat === 'all' ? null : cat, terms: [], text: filter.trim() || undefined });
+
+  // Yazarkən hər hərfdə sorğu getməsin. dataVersion: elan dəyişəndə cədvəl yenilənir
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    const timer = window.setTimeout(
+      () => {
+        searchListings(filters(), { limit: STEP, sort })
+          .then((r) => {
+            if (cancelled) return;
+            setRows(r.items);
+            setTotal(r.total);
+          })
+          .catch(() => !cancelled && onToast('Elanları yükləmək alınmadı'))
+          .finally(() => !cancelled && setLoading(false));
+      },
+      filter ? 300 : 0,
+    );
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [filter, cat, sort, dataVersion]);
 
-  // Silinmiş elanlar seçimdə qalmasın
-  const selectedIds = useMemo(() => [...selected].filter((id) => ITEMS.some((i) => i.id === id)), [selected, dataVersion]);
+  const showMore = async () => {
+    setLoading(true);
+    try {
+      const { items } = await searchListings(filters(), { offset: rows.length, limit: STEP, sort });
+      setRows((list) => [...list, ...items.filter((i) => !list.some((x) => x.id === i.id))]);
+    } catch {
+      onToast('Elanları yükləmək alınmadı');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const selectedIds = [...selected];
   const allVisibleSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
 
   const toggle = (id: string) =>
@@ -118,6 +140,8 @@ export function ListingsTab({ dbEmpty, dataVersion, onChanged, onToast }: Props)
     setBusyId(item.id);
     try {
       await deleteListing(item.id);
+      // Silinmiş elan seçimdə qalmasın
+      setSelected((s) => new Set([...s].filter((id) => id !== item.id)));
       await onChanged();
       onToast(`“${item.title}” silindi`);
     } catch (err) {
@@ -148,17 +172,30 @@ export function ListingsTab({ dbEmpty, dataVersion, onChanged, onToast }: Props)
     });
   };
 
-  const exportList = selectedIds.length ? ITEMS.filter((i) => selected.has(i.id)) : rows;
+  /** Seçilmiş elanlar; heç nə seçilməyibsə, süzgəcə uyğun hamısı */
+  const exportItems = async (save: (items: Item[]) => void) => {
+    setBulkBusy(true);
+    try {
+      if (selectedIds.length) {
+        await ensureItems(selectedIds);
+        save(selectedIds.map((id) => getItem(id)).filter((i): i is Item => Boolean(i)));
+      } else save(await fetchAllMatching(filters(), sort));
+    } catch {
+      onToast('Elanları yükləmək alınmadı');
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
-  const exportJson = () => {
-    const data = exportList.map((i) => {
+  const exportJson = (items: Item[]) => {
+    const data = items.map((i) => {
       const { updated_at: _skip, ...row } = itemToRow(i);
       return row;
     });
     download(`elanlar-${today()}.json`, JSON.stringify(data, null, 2), 'application/json');
   };
 
-  const exportCsv = () => download(`elanlar-${today()}.csv`, toCsv(exportList), 'text/csv;charset=utf-8');
+  const exportCsv = (items: Item[]) => download(`elanlar-${today()}.csv`, toCsv(items), 'text/csv;charset=utf-8');
 
   const onImportFile = async (file: File) => {
     let parsed: unknown;
@@ -183,7 +220,7 @@ export function ListingsTab({ dbEmpty, dataVersion, onChanged, onToast }: Props)
 
   return (
     <>
-      <Panel title="Elanlar" hint={`${rows.length} / ${ITEMS.length}`}>
+      <Panel title="Elanlar" hint={`${total} / ${totalCount()}`}>
         <div className="mb-3 flex flex-wrap gap-2">
           <label className="relative min-w-[200px] flex-1">
             <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
@@ -208,11 +245,11 @@ export function ListingsTab({ dbEmpty, dataVersion, onChanged, onToast }: Props)
         </div>
 
         <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-slate-500">{selectedIds.length ? `Seçilmiş ${selectedIds.length} elan:` : 'Görünən elanlar:'}</span>
-          <button type="button" className="btn-ghost !py-1.5 text-xs" onClick={exportCsv} disabled={!exportList.length}>
+          <span className="text-slate-500">{selectedIds.length ? `Seçilmiş ${selectedIds.length} elan:` : `Süzgəcə uyğun ${total} elan:`}</span>
+          <button type="button" className="btn-ghost !py-1.5 text-xs" onClick={() => exportItems(exportCsv)} disabled={!total || bulkBusy}>
             <Download size={14} /> CSV
           </button>
-          <button type="button" className="btn-ghost !py-1.5 text-xs" onClick={exportJson} disabled={!exportList.length}>
+          <button type="button" className="btn-ghost !py-1.5 text-xs" onClick={() => exportItems(exportJson)} disabled={!total || bulkBusy}>
             <FileJson size={14} /> JSON
           </button>
           <button type="button" className="btn-ghost !py-1.5 text-xs" onClick={() => fileRef.current?.click()} disabled={bulkBusy} title="JSON faylından elan əlavə et və ya yenilə (eyni id-li elan yenilənir)">
@@ -265,16 +302,20 @@ export function ListingsTab({ dbEmpty, dataVersion, onChanged, onToast }: Props)
           </div>
         )}
 
-        {rows.length === 0 ? (
+        {rows.length === 0 && loading ? (
+          <div className="grid place-items-center py-6 text-slate-400">
+            <Loader2 className="animate-spin" />
+          </div>
+        ) : rows.length === 0 ? (
           <EmptyNote>Bu süzgəcə uyğun elan yoxdur.</EmptyNote>
         ) : (
           <>
             <label className="flex items-center gap-3 border-b border-line pb-2 text-xs text-slate-500">
               <input type="checkbox" checked={allVisibleSelected} onChange={toggleAll} className="h-4 w-4 accent-sky-400" />
-              Hamısını seç
+              Görünənlərin hamısını seç
             </label>
             <ul className="divide-y divide-line">
-              {rows.slice(0, shown).map((item) => (
+              {rows.map((item) => (
                 <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
                   <input type="checkbox" checked={selected.has(item.id)} onChange={() => toggle(item.id)} className="h-4 w-4 accent-sky-400" aria-label={`${item.title}: seç`} />
                   <div className="min-w-0 flex-1">
@@ -311,9 +352,10 @@ export function ListingsTab({ dbEmpty, dataVersion, onChanged, onToast }: Props)
                 </li>
               ))}
             </ul>
-            {rows.length > shown && (
-              <button type="button" className="btn-ghost mt-3 w-full justify-center" onClick={() => setShown((n) => n + STEP)}>
-                Daha {Math.min(STEP, rows.length - shown)} elan göstər
+            {total > rows.length && (
+              <button type="button" className="btn-ghost mt-3 w-full justify-center" onClick={showMore} disabled={loading}>
+                {loading && <Loader2 size={15} className="animate-spin" />}
+                Daha {Math.min(STEP, total - rows.length)} elan göstər
               </button>
             )}
           </>

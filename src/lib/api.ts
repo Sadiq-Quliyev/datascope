@@ -1,6 +1,6 @@
 import { DATA_CATEGORIES } from '../data/mockData';
 import { itemToRow } from './listingRow';
-import type { DataCategoryId, Item, ListingStatus, PriceAlert, PricePoint, Review, Sentiment, Spec } from '../types';
+import type { CategoryId, CategoryStats, DataCategoryId, Filters, Item, ListingStatus, PriceAlert, PricePoint, Review, SearchResult, Sentiment, SortKey, Spec } from '../types';
 import { supabase } from './supabase';
 
 type Row = Record<string, unknown>;
@@ -47,7 +47,10 @@ export function rowToItem(row: Row): Item | null {
     city: str(row.city),
     rating: num(row.rating),
     reviews: num(row.reviews),
-    reliability: num(row.reliability),
+    // Admin bal yazmayıbsa, bazanın hesabladığı bal (upgrade-v14.sql)
+    reliability: num(row.reliability) || num(row.rel),
+    reliabilityNotes: strList(row.rel_notes).length ? strList(row.rel_notes) : undefined,
+    score: typeof row.score === 'number' ? row.score : undefined,
     metric: num(row.metric),
     specs: specs(row.specs),
     tags: strList(row.tags),
@@ -83,6 +86,128 @@ export async function fetchListings(): Promise<Item[]> {
   return data
     .map(rowToItem)
     .filter((i): i is Item => i !== null && (i.status === undefined || i.status === 'approved'));
+}
+
+/* ------------------------------------------------------------------ */
+/* Bazada axtarış (upgrade-v14.sql)                                    */
+/* ------------------------------------------------------------------ */
+
+const obj = (v: unknown): Row => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Row) : {});
+const toItems = (v: unknown): Item[] => (Array.isArray(v) ? (v as Row[]).map(rowToItem).filter((i): i is Item => i !== null) : []);
+
+async function callRpc(name: string, args: Record<string, unknown>): Promise<unknown> {
+  if (!supabase) throw new Error('Baza qoşulmayıb');
+  const { data, error } = await supabase.rpc(name, args);
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+async function fetchStat(key: 'meta' | 'trend'): Promise<unknown> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.from('search_stats').select('value').eq('key', key).maybeSingle();
+  if (error) {
+    // Cədvəl yoxdur: upgrade-v14.sql işə salınmayıb. Başqa xətada (internet və s.) köhnə üsula keçmirik,
+    // yoxsa bütün elanlar telefona yüklənərdi
+    if (/PGRST205|42P01/.test(error.code ?? '') || /search_stats/.test(error.message)) return null;
+    throw new Error(error.message);
+  }
+  return (data as Row | null)?.value ?? null;
+}
+
+/** Kateqoriya sayları və şəhərlər; upgrade-v14.sql işə salınmayıbsa, null */
+export async function fetchSearchMeta(): Promise<{ categories: Partial<Record<CategoryId, CategoryStats>>; cities: string[] } | null> {
+  const value = await fetchStat('meta');
+  if (!value) return null;
+  const categories: Partial<Record<CategoryId, CategoryStats>> = {};
+  const orNull = (v: unknown) => (v === null || v === undefined ? null : num(v));
+  for (const [id, raw] of Object.entries(obj(obj(value).categories))) {
+    if (!(DATA_CATEGORIES as string[]).includes(id)) continue;
+    const c = obj(raw);
+    categories[id as CategoryId] = {
+      count: num(c.count),
+      min: num(c.min),
+      median: num(c.median),
+      max: num(c.max),
+      avg: num(c.avg),
+      avgRent: orNull(c.avgRent),
+      rating: orNull(c.rating),
+      reliability: orNull(c.reliability),
+      incomplete: num(c.incomplete),
+      student: c.student === true,
+    };
+  }
+  return { categories, cities: strList(obj(value).cities) };
+}
+
+/** Gün üzrə qiymət indeksi: ilk qeyd günü = 100 */
+export async function fetchTrend(): Promise<{ date: string; values: Partial<Record<CategoryId, number>> }[]> {
+  const value = await fetchStat('trend');
+  return (Array.isArray(value) ? (value as Row[]) : []).map((r) => ({ date: str(r.date), values: obj(r.values) as Partial<Record<CategoryId, number>> }));
+}
+
+export async function fetchSearch(filters: Filters, offset: number, limit: number, sort?: SortKey): Promise<SearchResult> {
+  const r = obj(await callRpc('search_listings', { p_filters: filters, p_offset: offset, p_limit: limit, p_sort: sort ?? null }));
+  const reviews = num(r.reviews);
+  const positive = reviews ? Math.round(num(r.positive) / reviews) : 0;
+  const negative = reviews ? Math.round(num(r.negative) / reviews) : 0;
+  return {
+    items: toItems(r.items),
+    total: num(r.total),
+    category: (str(r.category) || null) as CategoryId | null,
+    reviews,
+    sentiment: { positive, negative, neutral: reviews ? 100 - positive - negative : 0 },
+    minPrice: num(r.minPrice),
+    medianPrice: num(r.medianPrice),
+    maxPrice: num(r.maxPrice),
+  };
+}
+
+/** Süzgəc seçimlərinin yanında neçə elan qalacağı: { "4": 12, ... } */
+export async function fetchFacets(filters: Filters): Promise<{ rating: Record<string, number>; reliability: Record<string, number> }> {
+  const r = obj(await callRpc('search_facets', { p_filters: filters }));
+  return { rating: obj(r.rating) as Record<string, number>, reliability: obj(r.reliability) as Record<string, number> };
+}
+
+export interface VocabWord {
+  word: string;
+  display: string;
+  n: number;
+  corpus: boolean;
+  term: boolean;
+  brand: boolean;
+}
+
+export async function fetchVocab(norm: string, tokens: string[], forms: string[]): Promise<VocabWord[]> {
+  const data = await callRpc('search_vocab', { p_norm: norm, p_tokens: tokens, p_forms: forms });
+  return (Array.isArray(data) ? (data as Row[]) : []).map((r) => ({
+    word: str(r.word),
+    display: str(r.display),
+    n: num(r.n),
+    corpus: r.corpus === true,
+    term: r.term === true,
+    brand: r.brand === true,
+  }));
+}
+
+export async function fetchTermCategories(terms: string[]): Promise<CategoryId[]> {
+  return strList(await callRpc('search_categories', { p_terms: terms })) as CategoryId[];
+}
+
+/** Elanları id-lərinə görə yükləyir (seçilmişlər, müqayisə, söhbət) */
+export async function fetchItemsByIds(ids: string[]): Promise<Item[]> {
+  if (!supabase) return [];
+  const out: Item[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await supabase.from('listings').select('*').in('id', ids.slice(i, i + 100));
+    if (error) throw new Error(error.message);
+    out.push(...toItems(data).filter((x) => x.status === undefined || x.status === 'approved'));
+  }
+  return out;
+}
+
+/** Admin elan dəyişəndən sonra bazadakı sayları (full: balları və söz siyahısını da) yeniləyir */
+export async function refreshSearchIndex(full: boolean): Promise<void> {
+  await callRpc('refresh_search_index', { p_full: full });
 }
 
 export async function fetchFavorites(userId: string): Promise<string[]> {

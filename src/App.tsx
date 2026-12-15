@@ -7,7 +7,7 @@ import { ItemDetail } from './components/ItemDetail';
 import { MobileNav } from './components/MobileNav';
 import { SettingsModal } from './components/SettingsModal';
 import { Sidebar } from './components/Sidebar';
-import { getCategory, getItem, replaceItems } from './data/mockData';
+import { getCategory, getItem } from './data/mockData';
 import {
   addReview,
   LEGACY_CHAT,
@@ -20,9 +20,9 @@ import {
   fetchChats,
   fetchFavorites,
   fetchAdminStatus,
-  fetchListings,
   fetchPriceHistory,
   fetchReviews,
+  refreshSearchIndex,
   saveAlert,
   setFavorite,
 } from './lib/api';
@@ -31,12 +31,12 @@ import { fmtPrice } from './lib/format';
 import { setLang as setUiLang, t } from './lib/i18n';
 import type { Lang } from './lib/i18n';
 import { OpenItemContext } from './lib/itemContext';
-import { scoreListings } from './lib/reliability';
+import { connectListings, ensureItems, isServerSearch, searchListings, understandQuery } from './lib/listingSource';
 import { SettingsContext, applyTheme, loadSettings, saveSettings } from './lib/settings';
 import type { Settings } from './lib/settings';
-import { EMPTY_FILTERS, correctTypos, parseQuery, rebuildIndex, removeChip, runSearch } from './lib/searchEngine';
+import { EMPTY_FILTERS, parseQuery, removeChip, toResult } from './lib/searchEngine';
 import { configError, supabase } from './lib/supabase';
-import type { CategoryId, ChatMessage, Filters, Item, PriceAlert, PricePoint, QueryLang, Review, SessionUser, ViewId } from './types';
+import type { CategoryId, ChatMessage, Filters, Item, PriceAlert, PricePoint, QueryLang, Review, SearchResult, SessionUser, ViewId } from './types';
 import { AdminView } from './views/AdminView';
 import { ChatView } from './views/ChatView';
 import { FavoritesView } from './views/FavoritesView';
@@ -51,6 +51,8 @@ const CHAT_KEY = 'datascope.chat';
 const CHATS_KEY = 'datascope.chats';
 const MAX_CHATS = 40;
 const MAX_CHAT_MESSAGES = 80;
+/** Axtarışın ilk səhifəsində yüklənən elanlar */
+const RESULTS_PAGE = 30;
 
 /** Bir söhbət (mesajları ilə) */
 interface Conversation {
@@ -159,9 +161,20 @@ export default function App() {
   const [dbEmpty, setDbEmpty] = useState(false);
   /** Elanlar dəyişəndə artır və nəticələri yenidən hesablatdırır. */
   const [dataVersion, setDataVersion] = useState(0);
+  /** Yaddaşa yeni elanlar yüklənəndə artır (seçilmişlər, müqayisə, söhbət) */
+  const [cacheVersion, setCacheVersion] = useState(0);
+  const [result, setResult] = useState<SearchResult>(() => toResult([]));
+  /** Sorğu təhlil olunur və ya nəticələr yüklənir */
+  const [parsing, setParsing] = useState(false);
+  const [searching, setSearching] = useState(false);
+  /** Ekrandakı nəticələr hansı süzgəcə aiddir */
+  const loadedFor = useRef<{ filters: Filters; version: number } | null>(null);
+  const searchSeq = useRef(0);
   const nextId = useRef(1);
   const toastTimer = useRef<number | undefined>(undefined);
   const pendingCompare = useRef<string[]>(readCompareParam());
+  const compareRef = useRef(compareIds);
+  compareRef.current = compareIds;
 
   const userId = user?.id ?? null;
 
@@ -183,12 +196,10 @@ export default function App() {
     if (!userId) save(ALERTS_KEY, alerts);
   }, [alerts, userId]);
 
-  // dataVersion asılılıqdadır: elanlar bazadan yenilənəndə nəticələr yenidən hesablanır
-  const results = useMemo(() => runSearch(filters), [filters, dataVersion]);
-  const compareItems = useMemo(() => compareIds.map((id) => getItem(id)).filter((i): i is Item => Boolean(i)), [compareIds, dataVersion]);
+  const compareItems = useMemo(() => compareIds.map((id) => getItem(id)).filter((i): i is Item => Boolean(i)), [compareIds, dataVersion, cacheVersion]);
   const chatMessages = useMemo(
     () => messages.map((m) => (m.itemIds ? { ...m, items: m.itemIds.map((id) => getItem(id)).filter((i): i is Item => Boolean(i)) } : m)),
-    [messages, dataVersion],
+    [messages, dataVersion, cacheVersion],
   );
   const reviewsByItem = useMemo(() => {
     const map = new Map<string, Review[]>();
@@ -201,7 +212,7 @@ export default function App() {
         .map((a) => ({ a, item: getItem(a.itemId) }))
         .filter((x): x is { a: PriceAlert; item: Item } => Boolean(x.item) && x.item!.price <= x.a.targetPrice)
         .map(({ item }) => ({ id: item.id, text: t('“{q}” qiyməti hədəfinizə düşdü: indi {p}', { q: item.title, p: fmtPrice(item) }) })),
-    [alerts, dataVersion, settings.alertNotifications, settings.lang],
+    [alerts, dataVersion, cacheVersion, settings.alertNotifications, settings.lang],
   );
 
   const showToast = useCallback((text: string) => {
@@ -216,7 +227,59 @@ export default function App() {
     window.scrollTo({ top: 0 });
   }, []);
 
-  const applyPendingCompare = useCallback(() => {
+  // Nəticələr yalnız onları göstərən səhifədə yüklənir; elanlar yenilənəndə (dataVersion) təkrar axtarılır
+  const needsResults = view === 'search' || view === 'compare';
+  useEffect(() => {
+    if (!needsResults) return;
+    if (loadedFor.current?.filters === filters && loadedFor.current.version === dataVersion) return;
+    let cancelled = false;
+    setSearching(true);
+    searchListings(filters, { limit: RESULTS_PAGE })
+      .then((r) => {
+        if (cancelled) return;
+        loadedFor.current = { filters, version: dataVersion };
+        setResult(r);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setResult(toResult([]));
+        showToast(t('Axtarış alınmadı. İnternet bağlantısını yoxlayıb yenidən cəhd edin.'));
+      })
+      .finally(() => !cancelled && setSearching(false));
+    return () => {
+      cancelled = true;
+      setSearching(false);
+    };
+  }, [needsResults, filters, dataVersion, showToast]);
+
+  /** Nəticə siyahısını ən azı count elana qədər uzadır */
+  const loadMore = async (count: number) => {
+    if (result.items.length >= Math.min(count, result.total)) return;
+    const { items } = await searchListings(filters, { offset: result.items.length, limit: count - result.items.length });
+    if (loadedFor.current?.filters !== filters) return;
+    setResult((r) => {
+      const have = new Set(r.items.map((i) => i.id));
+      return { ...r, items: [...r.items, ...items.filter((i) => !have.has(i.id))] };
+    });
+  };
+
+  // Axtarış bazada olanda seçilmiş, müqayisə və söhbətdəki elanlar id-lərinə görə ayrıca yüklənir
+  const neededIds = useMemo(
+    () => [...new Set([...favorites, ...alerts.map((a) => a.itemId), ...compareIds, ...messages.flatMap((m) => m.itemIds ?? []), ...reviews.map((r) => r.itemId)])],
+    [favorites, alerts, compareIds, messages, reviews],
+  );
+  useEffect(() => {
+    let cancelled = false;
+    ensureItems(neededIds)
+      .then((added) => added && !cancelled && setCacheVersion((v) => v + 1))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [neededIds, dataVersion]);
+
+  const applyPendingCompare = useCallback(async () => {
+    if (pendingCompare.current.length) await ensureItems(pendingCompare.current).catch(() => undefined);
     const ids = pendingCompare.current.filter((id) => getItem(id));
     pendingCompare.current = [];
     if (ids.length) {
@@ -232,18 +295,22 @@ export default function App() {
 
   /** Elanları və qiymət tarixçəsini bazadan (yenidən) yükləyir. */
   const refreshListings = useCallback(async () => {
-    const items = await fetchListings();
+    const count = await connectListings();
     setLive(true);
-    setDbEmpty(items.length === 0);
-    if (items.length > 0) {
-      // Bazada balı olmayan elanlara etibarlılıq balı hesablanır
-      replaceItems(scoreListings(items));
-      rebuildIndex();
-    }
-    setCompareIds((ids) => ids.filter((id) => getItem(id)));
+    setDbEmpty(count === 0);
+    await ensureItems(compareRef.current).catch(() => undefined);
+    setCompareIds((ids) => (ids.every((id) => getItem(id)) ? ids : ids.filter((id) => getItem(id))));
     setDataVersion((v) => v + 1);
-    fetchPriceHistory().then(setHistory);
+    // Axtarış bazada olanda qiymət indeksi hazır gəlir (InsightsView)
+    if (!isServerSearch()) fetchPriceHistory().then(setHistory);
   }, []);
+
+  /** Admin elan dəyişəndə: əvvəlcə saylar, sonra (arxa planda) ballar və söz siyahısı yenilənir */
+  const refreshAfterEdit = useCallback(async () => {
+    if (isServerSearch()) await refreshSearchIndex(false).catch(() => undefined);
+    await refreshListings();
+    if (isServerSearch()) refreshSearchIndex(true).catch(() => undefined);
+  }, [refreshListings]);
 
   // Canlı baza: elanlar, rəylər
   useEffect(() => {
@@ -326,20 +393,32 @@ export default function App() {
     });
   };
 
-  const search = (raw: string) => {
-    // Səhv yazılmış sözlər düzəldilir: "mersedes" → "Mercedes"
-    const { text, fixes } = correctTypos(raw);
+  /** Sorğunu təhlil edib nəticələri açır; fix: səhv yazılmış sözlər düzəldilsin ("mersedes" → "Mercedes") */
+  const search = async (raw: string, fix = true) => {
+    const seq = ++searchSeq.current;
+    setQuery(raw);
+    setSearchFixes([]);
+    setParsing(true);
+    navigate('search');
+    const { text, fixes, parsed } = await understandQuery(raw, fix).catch(() => ({ text: raw, fixes: [] as [string, string][], parsed: parseQuery(raw, null) }));
+    if (seq !== searchSeq.current) return; // bu arada başqa axtarış başlayıb
+    setParsing(false);
     setSearchFixes(fixes);
-    const parsed = parseQuery(text, null);
     setQuery(text);
     setLang(parsed.lang);
     setUnderstood(parsed.understood);
     setFilters(settings.cheapFirst && parsed.filters.cheapFirst === undefined && !parsed.filters.bestFirst ? { ...parsed.filters, cheapFirst: true } : parsed.filters);
     if (settings.saveHistory) setRecent((list) => [text, ...list.filter((q) => q !== text)].slice(0, 6));
-    navigate('search');
+  };
+
+  /** Gözləyən sorğu təhlili ləğv olunur: istifadəçi bu arada kateqoriya və ya süzgəc seçib */
+  const cancelParsing = () => {
+    searchSeq.current++;
+    setParsing(false);
   };
 
   const openCategory = (id: CategoryId) => {
+    cancelParsing();
     setQuery('');
     setSearchFixes([]);
     setUnderstood(true);
@@ -368,6 +447,8 @@ export default function App() {
   };
 
   const quick = (next: Filters, label: string) => {
+    cancelParsing();
+    setSearchFixes([]);
     setQuery(label);
     setLang('az');
     setUnderstood(true);
@@ -376,6 +457,7 @@ export default function App() {
   };
 
   const applyFilters = (patch: Partial<Filters>) => {
+    cancelParsing();
     setFilters((f) => ({ ...f, ...patch }));
     setUnderstood(true);
     if (view !== 'search') navigate('search');
@@ -514,6 +596,7 @@ export default function App() {
             onMenu={() => setSidebarOpen(true)}
             onCity={changeCity}
             onSearch={search}
+            dataVersion={dataVersion}
             onApplyFilters={applyFilters}
             onToast={showToast}
           />
@@ -537,16 +620,11 @@ export default function App() {
                 lang={lang}
                 understood={understood}
                 fixes={searchFixes}
-                onSearchOriginal={(text) => {
-                  const parsed = parseQuery(text, null);
-                  setSearchFixes([]);
-                  setQuery(text);
-                  setLang(parsed.lang);
-                  setUnderstood(parsed.understood);
-                  setFilters(parsed.filters);
-                }}
+                onSearchOriginal={(text) => search(text, false)}
                 filters={filters}
-                results={results}
+                result={result}
+                loading={parsing || searching}
+                onLoadMore={loadMore}
                 compareItems={compareItems}
                 compareIds={compareIds}
                 favorites={favorites}
@@ -599,7 +677,7 @@ export default function App() {
                 signedIn={Boolean(user)}
                 reviews={reviews}
                 dataVersion={dataVersion}
-                onChanged={refreshListings}
+                onChanged={refreshAfterEdit}
                 onReviewDeleted={(id) => setReviews((list) => list.filter((r) => r.id !== id))}
                 onSignIn={() => setAuthOpen(true)}
                 onToast={showToast}
@@ -612,7 +690,8 @@ export default function App() {
                 reviews={reviews}
                 history={history}
                 compareItems={compareItems}
-                results={results}
+                results={result.items}
+                dataVersion={dataVersion}
                 favorites={favorites}
                 compareIds={compareIds}
                 onToggleFavorite={toggleFavorite}

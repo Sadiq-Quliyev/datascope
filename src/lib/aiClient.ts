@@ -1,6 +1,7 @@
-import { getItem } from '../data/mockData';
+import { getItem, rememberItems } from '../data/mockData';
 import { rowToItem } from './api';
 import type { ChatMessage, Item } from '../types';
+import { isServerSearch } from './listingSource';
 import { supabase, supabaseAnonKey, supabaseUrl } from './supabase';
 
 /** Bu günkü AI limiti: used / limit */
@@ -72,6 +73,8 @@ function resolveItems(ids: string[], candidates: Item[], rows: unknown[]): Item[
     const item = r && typeof r === 'object' ? rowToItem(r as Record<string, unknown>) : null;
     if (item) fromServer.set(item.id, item);
   });
+  // Kart açılanda getItem() onu tapsın
+  if (isServerSearch()) rememberItems([...fromServer.values()].filter((i) => !getItem(i.id)));
   return ids.map((id) => candidates.find((c) => c.id === id) ?? getItem(id) ?? fromServer.get(id)).filter((x): x is Item => Boolean(x));
 }
 

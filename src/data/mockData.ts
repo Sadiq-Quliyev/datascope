@@ -10,7 +10,7 @@ import {
   Shirt,
   UtensilsCrossed,
 } from 'lucide-react';
-import type { CategoryId, CategoryMeta, DataCategoryId, Item, Review } from '../types';
+import type { CategoryId, CategoryMeta, CategoryStats, DataCategoryId, Item, Review } from '../types';
 
 /* ------------------------------------------------------------------ */
 /* Kateqoriyalar                                                       */
@@ -136,7 +136,46 @@ export const DATA_CATEGORIES: DataCategoryId[] = CATEGORIES.map((c) => c.id);
 
 /** Kateqoriyada hazırda neçə elan var (canlı bazadan yükləndikdən sonra da düzgün işləyir). */
 export function categoryCount(id: CategoryId): number {
-  return ITEMS.reduce((n, i) => (i.category === id ? n + 1 : n), 0);
+  return categoryStats(id)?.count ?? 0;
+}
+
+/** Axtarış bazada aparılanda saylar oradan gəlir: ITEMS yalnız indiyədək göstərilmiş elanları saxlayır */
+let serverStats: { categories: Partial<Record<CategoryId, CategoryStats>>; cities: string[] } | null = null;
+
+export function setServerStats(stats: typeof serverStats): void {
+  serverStats = stats;
+}
+
+/** Kateqoriyada elan yoxdursa, null */
+export function categoryStats(id: CategoryId): CategoryStats | null {
+  if (serverStats) return serverStats.categories[id] ?? null;
+  const list = ITEMS.filter((i) => i.category === id);
+  if (!list.length) return null;
+  const prices = list.map((i) => i.price).sort((a, b) => a - b);
+  /** Yalnız məlumatı olan elanlar üzrə orta (0 = məlumat yoxdur) */
+  const avg = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
+  return {
+    count: list.length,
+    min: prices[0],
+    median: prices[Math.floor(prices.length / 2)],
+    max: prices[prices.length - 1],
+    avg: avg(prices) ?? 0,
+    avgRent: avg(list.filter((i) => i.deal === 'rent').map((i) => i.price)),
+    rating: avg(list.map((i) => i.rating).filter((v) => v > 0)),
+    reliability: avg(list.map((i) => i.reliability).filter((v) => v > 0)),
+    incomplete: list.filter((i) => !i.city || !i.specs.length || !i.tags.length).length,
+  };
+}
+
+/** Elanı olan kateqoriyalar */
+export const filledCategories = (): DataCategoryId[] => DATA_CATEGORIES.filter((id) => categoryCount(id) > 0);
+
+export const totalCount = (): number => CATEGORIES.reduce((n, c) => n + categoryCount(c.id), 0);
+
+/** Elanlarda rast gəlinən şəhərlər */
+export function itemCities(): string[] {
+  const all = serverStats ? serverStats.cities : [...new Set(ITEMS.map((i) => i.city).filter(Boolean))];
+  return [...all].sort((a, b) => a.localeCompare(b, 'az'));
 }
 
 export function getCategory(id: CategoryId | null | undefined): CategoryMeta | null {
@@ -542,11 +581,30 @@ export const ITEMS: Item[] = [...CARS, ...HOMES, ...LAPTOPS, ...GUITARS];
 /** Canlı bazadan gələn elanlarla demo siyahını əvəz edir (massiv yerində dəyişir). */
 export function replaceItems(next: Item[]): void {
   ITEMS.length = 0;
-  ITEMS.push(...next);
+  for (const item of next) ITEMS.push(item);
+  indexItems();
+}
+
+/** id → ITEMS-dəki yeri */
+const POSITION = new Map<string, number>();
+function indexItems(): void {
+  POSITION.clear();
+  ITEMS.forEach((item, i) => POSITION.set(item.id, i));
+}
+indexItems();
+
+/** Bazadan gələn elanları yadda saxlayır: getItem() onları tapsın */
+export function rememberItems(items: Item[]): void {
+  for (const item of items) {
+    const at = POSITION.get(item.id);
+    if (at !== undefined) ITEMS[at] = item;
+    else POSITION.set(item.id, ITEMS.push(item) - 1);
+  }
 }
 
 export function getItem(id: string): Item | undefined {
-  return ITEMS.find((i) => i.id === id);
+  const at = POSITION.get(id);
+  return at === undefined ? undefined : ITEMS[at];
 }
 
 /* ------------------------------------------------------------------ */
