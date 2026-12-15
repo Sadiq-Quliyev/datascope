@@ -30,7 +30,6 @@ export const DICT: Record<string, [string, string]> = {
   'Əsas menyu': ['Main menu', 'Главное меню'],
   'Əsas naviqasiya': ['Main navigation', 'Основная навигация'],
   'Kateqoriyalar': ['Categories', 'Категории'],
-  'Niş': ['Niche', 'Ниша'],
   'Boş': ['Empty', 'Пусто'],
   'Canlı baza': ['Live database', 'Живая база'],
   'Demo məlumat': ['Demo data', 'Демо-данные'],

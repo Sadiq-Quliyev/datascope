@@ -125,7 +125,6 @@ export const CATEGORIES: CategoryMeta[] = [
     description: 'Gitaralar və digər musiqi alətləri, səs və keyfiyyət müqayisəsi',
     icon: Guitar,
     hasData: true,
-    niche: true,
     metricLabel: 'Keyfiyyət balı',
     metricUnit: '/100',
     lowerIsBetter: false,

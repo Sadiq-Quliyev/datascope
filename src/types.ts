@@ -83,7 +83,6 @@ export interface CategoryMeta {
   description: string;
   icon: LucideIcon;
   hasData: boolean;
-  niche?: boolean;
   metricLabel: string;
   metricUnit: string;
   lowerIsBetter: boolean;
