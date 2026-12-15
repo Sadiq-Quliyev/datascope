@@ -82,7 +82,7 @@ async function main() {
   // elanı az olan mənbədən artıq qalan pay növbətilərə keçir
   const staleCount = (source: string) => before.filter((r) => r.id.startsWith(`${source}-`) && !freshIds.has(r.id) && r.url).length;
   const queue = sources.filter((s) => !failed.has(s)).sort((a, b) => staleCount(a) - staleCount(b));
-  for (const source of failed) console.log(`   ${source}: toplanmadı və ya natamam toplandı, köhnə elanlara toxunulmur`);
+  for (const source of failed) console.log(`   ${source}: toplanmadı və ya bizi bloklayıb, köhnə elanlara toxunulmur`);
   for (const [index, source] of queue.entries()) {
     const stale = before.filter((r) => r.id.startsWith(`${source}-`) && !freshIds.has(r.id) && r.url);
     // Hər dəfə təsadüfi sıra: limitə görə yoxlanmayıb qalanlar növbəti işləmələrdə yoxlanılır
