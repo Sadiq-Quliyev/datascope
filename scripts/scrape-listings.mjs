@@ -143,7 +143,12 @@ async function bina(limit = 40) {
     try {
       const apollo = nextData(await get(url))?.props?.pageProps?.apolloState ?? {};
       item = Object.entries(apollo).find(([k]) => k.startsWith('Item:'))?.[1];
-    } catch {
+    } catch (err) {
+      // Bloklanıbsa qalan elanları sınamağın mənası yoxdur; jurnalda "0" yox, səbəb yazılsın
+      if (blocked.has('bina.az')) {
+        if (out.length === 0) throw err;
+        break;
+      }
       continue;
     }
     if (!item || item.state !== 'PUBLISHED' || item.isPaidDaily || item.price?.currency !== 'AZN' || !item.price?.total) continue;
@@ -230,8 +235,8 @@ async function tapWords(path, kateqoriya, words, options = {}) {
 }
 
 /** tap.az əmlak: kirayə/satış, otaq sayı və sahə başlıqda yazılır ("2-otaqlı yeni tikili kirayə verilir, ..., 100 m²") */
-async function tapHomes(path) {
-  const rows = await tap(path, 'Əmlak');
+async function tapHomes(path, words) {
+  const rows = words ? await tapWords(path, 'Əmlak', words) : await tap(path, 'Əmlak');
   return rows
     .map((row) => {
       const rent = /kirayə|icarə/i.test(row.başlıq);
@@ -518,14 +523,19 @@ const ROYAL_LISTS = [
   'milli-al%C9%99tl%C9%99r', 'tar', 'kamanca', 'nagaralar', 'saksafon', 'klarinet', 'truba', 'fleytalar',
 ];
 
+/** Mənzil başlığında rayon, metro və otaq sayı yazılır */
+const HOME_WORDS = ['yasamal', 'nerimanov', 'nesimi', 'xetai', 'ehmedli', 'elmler', 'genclik', 'xirdalan', 'sumqayit', 'gence', '1 otaqli', '2 otaqli', '3 otaqli', 'kohne tikili'];
+
 const JOBS = [
   ['turbo.az avtomobillər', () => turbo(8)],
-  ['bina.az əmlak', () => bina(80)],
+  ['bina.az əmlak', () => bina(40)],
   ['tap.az avtomobillər', () => tap('/elanlar/neqliyyat/avtomobiller', 'Avtomobil')],
   ['tap.az avtomobil markaları', () => tapWords('/elanlar/neqliyyat/avtomobiller', 'Avtomobil', ['mercedes', 'bmw', 'hyundai', 'toyota', 'kia', 'chevrolet', 'vaz'])],
   ['tap.az mənzillər', () => tapHomes('/elanlar/dasinmaz-emlak/menziller')],
-  ['tap.az kirayə mənzillər', () => tapHomes('/elanlar/dasinmaz-emlak/menziller?q%5Bkeywords%5D=kiraye')],
+  ['tap.az kirayə mənzillər', () => tapHomes('/elanlar/dasinmaz-emlak/menziller', ['kiraye', 'kiraye 1 otaqli', 'kiraye 2 otaqli', 'kiraye 3 otaqli'])],
+  ['tap.az mənzil axtarışı', () => tapHomes('/elanlar/dasinmaz-emlak/menziller', HOME_WORDS)],
   ['tap.az həyət evləri', () => tapHomes('/elanlar/dasinmaz-emlak/heyet-evleri')],
+  ['tap.az həyət evi axtarışı', () => tapHomes('/elanlar/dasinmaz-emlak/heyet-evleri', ['bag evi', 'masazir', 'mastaga', 'bineqedi', 'sumqayit'])],
   ['tap.az obyekt və ofislər', () => tapHomes('/elanlar/dasinmaz-emlak/obyektler-ve-ofisler')],
   ['tap.az noutbuklar', () => tap('/elanlar/elektronika/noutbuklar', 'Elektronika', { exclude: NOT_DEVICE })],
   ['tap.az noutbuk markaları', () => tapWords('/elanlar/elektronika/noutbuklar', 'Elektronika', ['lenovo', 'hp', 'asus', 'acer', 'macbook'], { exclude: NOT_DEVICE })],
