@@ -112,7 +112,6 @@ export function Sidebar({ view, activeCategory, compareCount, favoritesCount, is
                   >
                     <c.icon size={16} className={active ? 'text-sky2' : !empty ? 'text-slate-300' : 'text-slate-600'} />
                     <span className="flex-1">{t(c.name)}</span>
-                    {c.niche && <span className="rounded-full border border-sky2/30 px-1.5 py-0.5 text-[10px] text-sky2">{t('Niş')}</span>}
                     {empty && <span className="text-[10px] text-slate-600">{t('Boş')}</span>}
                   </button>
                 </li>
