@@ -50,6 +50,8 @@ datascope-ai/
 ├─ supabase/upgrade-v12.sql       # AI söhbət: gündəlik limitlər, statistika, 👍/👎
 ├─ supabase/upgrade-v13.sql       # rədd edilmiş elanı düzəldib yenidən göndərmək
 ├─ supabase/upgrade-v14.sql       # axtarış bazada: çox elan üçün
+├─ supabase/upgrade-v15.sql       # elanların bütün şəkilləri
+├─ scripts/listing-photos.ts      # elan səhifələrindən şəkil linklərini yığır
 ├─ scripts/sync-listings.ts       # elanları mənbə saytlarla avtomatik sinxronlaşdırır
 ├─ .github/workflows/             # sinxronizasiyanı hər 6 saatdan bir işə salır
 ├─ supabase/functions/ai-chat/    # Claude API: limit, bazada axtarış (tool use), söz-söz cavab (streaming)
@@ -266,6 +268,10 @@ Supabase → **SQL Editor**: `upgrade-v13.sql`-dən sonra `supabase/upgrade-v14.
 Ucuz aksesuar və ehtiyat hissələri (arxalıq, ekran, qab, powerbank) məhsulların arxasında göstərilir. Onların söz siyahısı iki yerdədir və birlikdə dəyişdirilməlidir: `accessory_hint()` (`upgrade-v14.sql`) və `ACCESSORY_HINT` (`src/lib/searchEngine.ts`). SQL faylı dəyişəndə onu yenidən işə salın, təkrar işə salmaq təhlükəsizdir.
 
 Söz siyahısı, ballar və qiymət indeksi hər sinxronizasiyanın sonunda yenilənir. Əl ilə yeniləmək üçün SQL Editor-da: `select public.refresh_search_index(true);`
+
+### Məhsulun bütün şəkilləri
+
+Supabase → **SQL Editor**: `supabase/upgrade-v15.sql` faylını işə salın. Bundan sonra hər sinxronizasiya tap.az, turbo.az və promusic.az-ın hər birindən 500-ə qədər elanın bütün şəkillərinin linklərini yığır (əvvəlcə yeni elanlar). Şəkillər kopyalanmır, mənbə saytdan göstərilir. Hamısını birdən yığmaq üçün: `npm run photos` (yarıda dayandırılsa, növbəti dəfə qaldığı yerdən davam edir). Şəkilləri hələ yığılmayan elanda yalnız əsas şəkil görünür.
 
 ### Elan şəkilləri
 

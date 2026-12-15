@@ -11,6 +11,7 @@
     "import": "node --env-file=.env.import scripts/import-listings.mjs",
     "scrape": "node scripts/scrape-listings.mjs",
     "sync": "tsx scripts/sync-listings.ts",
+    "photos": "tsx --env-file=.env.import scripts/photos.ts",
     "sync:local": "tsx --env-file=.env.import scripts/sync-listings.ts"
   },
   "dependencies": {

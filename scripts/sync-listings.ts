@@ -4,6 +4,7 @@
  *   - yeni elanlar əlavə olunur;
  *   - mövcud elanların qiyməti, şəkli və məlumatı yenilənir;
  *   - ən yenilər siyahısına düşməyən köhnə elanların öz səhifəsi yoxlanılır: silinib/satılıbsa, bazadan da silinir;
+ *   - elanların bütün şəkillərinin linkləri hissə-hissə yığılır (listing-photos.ts);
  *   - bugünkü qiymətlər qiymət tarixçəsinə yazılır (qiymət qrafikləri üçün).
  *
  * Təhlükəsizlik: mənbə sayt cavab verməsə və ya heç nə qaytarmasa, həmin saytın elanlarına
@@ -18,12 +19,15 @@
 import { createClient } from '@supabase/supabase-js';
 import { rowsFromCsv } from '../src/lib/csvImport';
 import { itemToRow } from '../src/lib/listingRow';
+import { fillPhotos, savePhotos } from './listing-photos';
+import type { Photos } from './listing-photos';
 // @ts-expect-error: JS modulu, tipləri yoxdur
 import { checkListing, scrapeAll, toCsv } from './scrape-listings.mjs';
 
 const MIN_TOTAL = 100; // bundan az elan toplanarsa, nəsə səhvdir: heç nə dəyişdirilmir
 const MAX_REMOVE_SHARE = 0.6; // yoxlananların 60%-dən çoxu "silinib" çıxsa, qeyri-adidir: həmin mənbəyə toxunulmur
 const MAX_CHECKS = 400; // bir işləmədə ən çox bu qədər köhnə elan yoxlanılır (saytları yükləməmək üçün)
+const MAX_PHOTO_PAGES = 500; // bir işləmədə hər saytdan ən çox bu qədər elanın şəkilləri yığılır
 
 const url = process.env.SUPABASE_URL?.trim();
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
@@ -76,6 +80,7 @@ async function main() {
   // Skript hər mənbədən yalnız ən yeni elanları götürür. Siyahıda olmamaq satıldığı demək deyil:
   // ona görə hər köhnə elanın öz səhifəsi açılır və yalnız silinmiş/satılmış olanlar bazadan silinir.
   const freshIds = new Set(items.map((i) => i.id));
+  const seenPhotos: Photos[] = rows.filter((r) => freshIds.has(String(r.id)) && Array.isArray(r.şəkillər)).map((r) => ({ item_id: String(r.id), urls: r.şəkillər as string[] }));
   let removed = 0;
   let budget = MAX_CHECKS;
   // Limit mənbələr arasında bərabər bölünür ki, elanı çox olan sayt (turbo.az) hamısını tək işlətməsin;
@@ -96,7 +101,8 @@ async function main() {
     let alive = 0;
     let unknown = 0;
     for (const r of batch) {
-      const state = await checkListing(r.url);
+      const { state, photos } = (await checkListing(r.url)) as { state: string; photos: string[] };
+      if (state === 'alive' && photos.length) seenPhotos.push({ item_id: r.id, urls: photos });
       if (state === 'gone') gone.push(r.id);
       else if (state === 'alive') alive++;
       else unknown++;
@@ -126,7 +132,15 @@ async function main() {
     }
   }
 
-  console.log('5. Axtarış indeksi yenilənir...');
+  console.log('5. Elanların şəkilləri yığılır...');
+  try {
+    await savePhotos(db, seenPhotos);
+    await fillPhotos(db, MAX_PHOTO_PAGES);
+  } catch (err) {
+    console.log(`   yarımçıq qaldı: ${err instanceof Error ? err.message : err}`);
+  }
+
+  console.log('6. Axtarış indeksi yenilənir...');
   const { data: indexed, error: indexError } = await db.rpc('refresh_search_index', { p_full: true });
   if (indexError) {
     console.log(/Could not find|does not exist/i.test(indexError.message) ? '   ötürüldü: supabase/upgrade-v14.sql hələ işə salınmayıb' : `   yenilənmədi: ${indexError.message}`);
