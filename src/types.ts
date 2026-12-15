@@ -73,6 +73,8 @@ export interface Item {
   status?: ListingStatus;
   /** Elanı yerləşdirən istifadəçinin id-si (istifadəçi elanlarında) */
   ownerId?: string;
+  /** AI uyğunluq balı (0–100); axtarış bazada aparılanda oradan gəlir */
+  score?: number;
 }
 
 export type ListingStatus = 'pending' | 'approved' | 'rejected';
@@ -111,6 +113,39 @@ export interface Filters {
   minReliability?: number;
   cheapFirst?: boolean;
   terms: string[];
+  /** Admin cədvəli: ad, marka, şəhər və ya id üzrə sərbəst mətn */
+  text?: string;
+}
+
+export type SortKey = 'title' | 'price-asc' | 'price-desc' | 'rating' | 'reliability';
+
+/** Axtarışın bir səhifəsi və bütün nəticələr üzrə saylar */
+export interface SearchResult {
+  items: Item[];
+  total: number;
+  /** Bütün nəticələr bir kateqoriyadandırsa, həmin kateqoriya */
+  category: CategoryId | null;
+  reviews: number;
+  sentiment: Sentiment;
+  minPrice: number;
+  medianPrice: number;
+  maxPrice: number;
+}
+
+/** Kateqoriya üzrə saylar */
+export interface CategoryStats {
+  count: number;
+  min: number;
+  median: number;
+  max: number;
+  avg: number;
+  avgRent: number | null;
+  rating: number | null;
+  reliability: number | null;
+  /** Şəhəri, xüsusiyyəti və ya teqi olmayan elanlar */
+  incomplete: number;
+  /** Elanlarda "tələbə" sözü keçir */
+  student?: boolean;
 }
 
 export interface FilterChip {

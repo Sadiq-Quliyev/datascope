@@ -231,9 +231,10 @@ const TONES: { key: keyof Sentiment; label: string; color: string }[] = [
   { key: 'negative', label: 'Mənfi', color: '#F43F5E' },
 ];
 
-export function SentimentDonut({ items, focus }: { items: Item[]; focus?: Item | null }) {
-  const sentiment = avgSentiment(items);
-  const total = items.reduce((n, i) => n + i.reviews, 0);
+/** summary: siyahının yalnız bir hissəsi yüklənibsə, bütün nəticələr üzrə rəy sayları */
+export function SentimentDonut({ items, summary, focus }: { items: Item[]; summary?: { reviews: number; sentiment: Sentiment }; focus?: Item | null }) {
+  const sentiment = summary?.sentiment ?? avgSentiment(items);
+  const total = summary?.reviews ?? items.reduce((n, i) => n + i.reviews, 0);
   const data = TONES.map((x) => ({ ...x, label: t(x.label), value: sentiment[x.key] }));
   const lead = focus ?? items[0];
 

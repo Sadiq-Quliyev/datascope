@@ -1,4 +1,4 @@
-import { CATEGORIES, COUNTRIES, DATA_CATEGORIES, ITEMS, categoryCount, getCategory } from '../data/mockData';
+import { CATEGORIES, COUNTRIES, DATA_CATEGORIES, ITEMS, categoryCount, categoryStats, getCategory } from '../data/mockData';
 import type {
   CategoryId,
   CategoryMeta,
@@ -9,7 +9,9 @@ import type {
   Item,
   ParsedQuery,
   QueryLang,
+  SearchResult,
   Sentiment,
+  SortKey,
 } from '../types';
 import { CHAT_TEXTS, chatLang } from './chatI18n';
 import type { ChatTexts } from './chatI18n';
@@ -155,6 +157,14 @@ const SECTION_NAMES = ['musiqi alət', 'musical instrument', 'музыкальн
 
 const HAYSTACKS = new Map<string, string>();
 
+/** Açar söz elanda sözün əvvəlindən keçirmi? "gitara" → "gitaralar" bəli, "iphone" → "Epiphone" yox */
+function hasTerm(hay: string, term: string): boolean {
+  for (let at = hay.indexOf(term); at >= 0; at = hay.indexOf(term, at + 1)) {
+    if (at === 0 || !/[\p{L}\p{N}]/u.test(hay[at - 1])) return true;
+  }
+  return false;
+}
+
 /** Bazadakı elanlarda keçən bütün sözlər: sorğudakı söz heç birində yoxdursa, belə elan yoxdur. */
 let CORPUS: string[] = [];
 /** Bazadakı söz → ekrandakı forma və neçə dəfə keçdiyi */
@@ -229,6 +239,65 @@ export function rebuildIndex(): void {
 }
 
 rebuildIndex();
+
+/* ------------------------------------------------------------------ */
+/* Axtarış bazada aparılanda (upgrade-v14.sql)                          */
+/* ------------------------------------------------------------------ */
+
+/** true: elanlar brauzerdə deyil, sözlər hər sorğu üçün bazadan gətirilir (bax: listingSource.ts) */
+let remote = false;
+/** Açar sözlər → həmin sözləri olan elanların kateqoriyaları */
+const TERM_CATEGORIES = new Map<string, CategoryId[]>();
+
+/** Brauzerdəki indeksi boşaldır: bundan sonra söz siyahısı mergeVocab() ilə yığılır */
+export function useRemoteIndex(): void {
+  if (!remote) {
+    HAYSTACKS.clear();
+    TERM_LABELS.clear();
+    BRAND_TAG_TERMS.clear();
+    RANGES.clear();
+    CORPUS_WORDS.clear();
+    VOCAB = [];
+    CORPUS = [];
+  }
+  remote = true;
+  TERM_CATEGORIES.clear();
+  const names = CATEGORIES.filter((c) => categoryCount(c.id) > 0).flatMap((c) => tokenize(normalize(c.name)));
+  CORPUS = [...new Set([...CORPUS, ...names])];
+}
+
+/** Sorğuya aid sözləri (bazadakı search_words cədvəlindən) indeksə əlavə edir */
+export function mergeVocab(words: { word: string; display: string; n: number; corpus: boolean; term: boolean; brand: boolean }[]): void {
+  const corpus = new Set(CORPUS);
+  for (const w of words) {
+    if (w.corpus) {
+      corpus.add(w.word);
+      CORPUS_WORDS.set(w.word, { display: w.display, n: w.n });
+    }
+    if (w.term) TERM_LABELS.set(w.word, w.display);
+    if (w.brand) BRAND_TAG_TERMS.add(w.word);
+  }
+  CORPUS = [...corpus];
+  VOCAB = [...TERM_LABELS.keys()].sort((x, y) => y.length - x.length);
+}
+
+/** Sorğunun sözləri və onların şəkilçisiz formaları: bazadan lüğət istəmək üçün */
+export function queryWords(query: string): { norm: string; tokens: string[]; forms: string[] } {
+  const norm = normalize(query);
+  const tokens = [...new Set(tokenize(norm))];
+  const forms = tokens.flatMap((t) => SUFFIXES.filter((x) => t.endsWith(x) && t.length - x.length >= 3).map((x) => t.slice(0, -x.length)));
+  return { norm, tokens, forms: [...new Set(forms)] };
+}
+
+/** Sorğudakı açar sözlər (kateqoriya yazılmayıbsa, onu bu sözlərdən tapırıq) */
+export function queryTerms(query: string): string[] {
+  const norm = normalize(query);
+  return extractTerms(norm, tokenize(norm));
+}
+
+export function setTermCategories(terms: string[], categories: CategoryId[]): void {
+  TERM_CATEGORIES.set(terms.join('|'), categories);
+}
 
 function extractTerms(norm: string, tokens: string[]): string[] {
   const found = new Set<string>();
@@ -352,15 +421,16 @@ export function parseQuery(query: string, fallbackCategory: CategoryId | null = 
   if (cat && (cat.id === 'restaurants' || cat.id === 'cars')) filters.terms = filters.terms.filter((t) => !cat.match(t, [t]));
   // Satıcılar "tələbə üçün" yazmır: bölmədə belə elan yoxdursa, bu söz nəticəni boşaltmasın
   const student = normalize('tələbə');
-  if (cat?.id === 'electronics' && !ITEMS.some((i) => i.category === cat.id && HAYSTACKS.get(i.id)?.includes(student))) filters.terms = filters.terms.filter((t) => t !== student);
+  const forStudents = () => (remote ? categoryStats('electronics')?.student : ITEMS.some((i) => i.category === 'electronics' && hasTerm(HAYSTACKS.get(i.id) ?? '', student)));
+  if (cat?.id === 'electronics' && !forStudents()) filters.terms = filters.terms.filter((t) => t !== student);
 
   // Kateqoriya açıq yazılmayıbsa, kontekstdən çıxarılır
   if (!filters.category) {
     if (filters.deal || filters.rooms) filters.category = 'realestate';
     else if (filters.lowFuel) filters.category = 'cars';
     else if (filters.terms.length) {
-      const cats = new Set(
-        ITEMS.filter((i) => filters.terms.every((t) => HAYSTACKS.get(i.id)?.includes(t))).map((i) => i.category),
+      const cats = new Set<CategoryId>(
+        remote ? TERM_CATEGORIES.get(filters.terms.join('|')) : ITEMS.filter((i) => filters.terms.every((t) => hasTerm(HAYSTACKS.get(i.id) ?? '', t))).map((i) => i.category),
       );
       if (cats.size === 1) filters.category = [...cats][0];
     }
@@ -398,13 +468,18 @@ function matches(item: Item, f: Filters): boolean {
   if (f.minRating && item.rating < f.minRating) return false;
   if (f.minReliability && item.reliability < f.minReliability) return false;
   const hay = HAYSTACKS.get(item.id) ?? '';
-  return f.terms.every((t) => hay.includes(t));
+  if (f.text) {
+    const q = normalize(f.text);
+    if (!hay.includes(q) && !normalize(`${item.city} ${item.id}`).includes(q)) return false;
+  }
+  return f.terms.every((t) => hasTerm(hay, t));
 }
 
 const unit = (v: number, min: number, max: number) => (max === min ? 0.5 : (v - min) / (max - min));
 
 /** AI uyğunluq balı (0–100): etibarlılıq, reytinq, əsas göstərici və qiymət üstünlüyü. */
 export function matchScore(item: Item): number {
+  if (item.score !== undefined) return item.score;
   const r = RANGES.get(groupKey(item));
   const meta = getCategory(item.category);
   if (!r || !meta) return 0;
@@ -415,14 +490,39 @@ export function matchScore(item: Item): number {
   return Math.round(score * 100);
 }
 
-export function runSearch(filters: Filters): Item[] {
+const SORTS: Record<SortKey, (a: Item, b: Item) => number> = {
+  title: (a, b) => a.title.localeCompare(b.title, 'az'),
+  'price-asc': (a, b) => a.price - b.price,
+  'price-desc': (a, b) => b.price - a.price,
+  rating: (a, b) => b.rating - a.rating,
+  reliability: (a, b) => b.reliability - a.reliability || b.rating - a.rating,
+};
+
+/** Brauzerdəki elanlarda axtarış. Bazadakı search_listings() funksiyası ilə eyni qaydada işləyir. */
+export function runSearch(filters: Filters, sort?: SortKey): Item[] {
   const found = ITEMS.filter((i) => matches(i, filters));
+  if (sort) return found.sort(SORTS[sort]);
   // Çanta axtarılmırsa, aksesuarlar məhsulların arxasında göstərilir
   const wantsAccessory = filters.terms.some((t) => ACCESSORY_HINT.test(t));
   const last = (i: Item) => (!wantsAccessory && isAccessory(i) ? 1 : 0);
   if (filters.cheapFirst) return found.sort((a, b) => last(a) - last(b) || a.price - b.price || matchScore(b) - matchScore(a));
   const tier = (i: Item) => (!filters.bestFirst ? 0 : i.rating >= POSITIVE_RATING ? 2 : i.rating > 0 ? 0 : 1);
   return found.sort((a, b) => last(a) - last(b) || tier(b) - tier(a) || matchScore(b) - matchScore(a) || b.rating - a.rating);
+}
+
+/** Nəticə siyahısını saylarla birlikdə qaytarır; limit verilibsə, yalnız həmin səhifənin elanları */
+export function toResult(all: Item[], offset = 0, limit = all.length): SearchResult {
+  const prices = all.map((i) => i.price).sort((a, b) => a - b);
+  return {
+    items: all.slice(offset, offset + limit),
+    total: all.length,
+    category: metaForItems(all)?.id ?? null,
+    reviews: all.reduce((n, i) => n + i.reviews, 0),
+    sentiment: avgSentiment(all),
+    minPrice: prices[0] ?? 0,
+    medianPrice: prices[Math.floor(prices.length / 2)] ?? 0,
+    maxPrice: prices[prices.length - 1] ?? 0,
+  };
 }
 
 /** Nəticələr tək kateqoriyadandırsa onun təsviri, qarışıqdırsa null. */
@@ -717,20 +817,32 @@ export function smallTalk(question: string): (typeof SMALL_TALK)[number]['kind']
   return order.reduce((best, k) => (score(k) > score(best) ? k : best), 'hello' as (typeof order)[number]);
 }
 
-type ChatContext = { lastItems: Item[]; category: CategoryId | null; deep: boolean; prevLang?: QueryLang };
+/** Elanların mənbəyi: brauzerdəki siyahı və ya baza (listingSource.ts) */
+export interface ChatSearch {
+  prepare: (text: string) => Promise<void>;
+  search: (filters: Filters, limit: number, sort?: SortKey) => Promise<SearchResult>;
+}
 
-export function answerQuestion(question: string, ctx: ChatContext): ChatAnswer {
+type ChatContext = { lastItems: Item[]; category: CategoryId | null; deep: boolean; prevLang?: QueryLang; source: ChatSearch };
+
+/** AI-yə göndərilən namizədlərin sayı */
+const POOL = 12;
+
+export async function answerQuestion(question: string, ctx: ChatContext): Promise<ChatAnswer> {
   // Cavab sualın dilində verilir (az/en/ru); dil bilinmirsə əvvəlki sualın dili
   const lang = chatLang(question, ctx.prevLang);
   // Səhv yazılmış sözlər düzəldilir və cavabın əvvəlində bildirilir
-  const { text: fixed, fixes } = smallTalk(question) ? { text: question, fixes: [] } : correctTypos(question);
-  const answer = answerCore(fixed, ctx, lang);
+  const talk = smallTalk(question);
+  if (!talk) await ctx.source.prepare(question);
+  const { text: fixed, fixes } = talk ? { text: question, fixes: [] } : correctTypos(question);
+  if (fixes.length) await ctx.source.prepare(fixed);
+  const answer = await answerCore(fixed, ctx, lang);
   if (!fixes.length) return answer;
   const note = smallTalk(fixed) ? '' : CHAT_TEXTS[lang].corrected(fixes);
   return { ...answer, text: note ? `${note}\n\n${answer.text}` : answer.text, query: fixed, note };
 }
 
-function answerCore(question: string, ctx: ChatContext, lang: QueryLang): ChatAnswer {
+async function answerCore(question: string, ctx: ChatContext, lang: QueryLang): Promise<ChatAnswer> {
   const t = CHAT_TEXTS[lang];
 
   // Salam, sağ ol və s.: elan axtarmırıq, əvvəlki nəticələri də təkrar göstərmirik
@@ -744,18 +856,19 @@ function answerCore(question: string, ctx: ChatContext, lang: QueryLang): ChatAn
   const newSubject = Boolean(f.category || f.terms.length || f.city || f.deal || f.rooms);
   const followUp = ctx.lastItems.length > 0 && (!newSubject || (REFERS_BACK(norm, tokens) && !f.category));
 
-  let pool: Item[];
+  let found: SearchResult;
   if (followUp) {
-    pool = ctx.lastItems.filter(
+    const inBudget = ctx.lastItems.filter(
       (i) =>
         (f.maxPrice === undefined || i.price <= f.maxPrice) && (f.minPrice === undefined || i.price >= f.minPrice),
     );
-    if (!pool.length) pool = ctx.lastItems;
+    found = toResult(inBudget.length ? inBudget : ctx.lastItems);
   } else {
     if (!f.category && parsed.understood) f.category = ctx.category;
     // "ən yaxşı" tipli suallar süzgəc deyil, sıralama niyyətidir
-    pool = runSearch({ ...f, positive: undefined, bestFirst: undefined });
+    found = await ctx.source.search({ ...f, positive: undefined, bestFirst: undefined }, POOL);
   }
+  const pool = found.items;
 
   const cat = getCategory(f.category);
   if (cat && categoryCount(cat.id) === 0) {
@@ -774,19 +887,19 @@ function answerCore(question: string, ctx: ChatContext, lang: QueryLang): ChatAn
   if (!parsed.understood && !followUp) return { text: t.notUnderstood, items: [], lang };
   if (!pool.length) return { text: t.noneFound, items: [], pool: [], lang };
 
-  const meta = metaForItems(pool);
+  const meta = getCategory(found.category);
   let ranked = pool;
   let intro: string;
   let outro = '';
 
   if (ASK_RELIABLE(norm, tokens)) {
-    ranked = [...pool].sort((a, b) => b.reliability - a.reliability || b.rating - a.rating);
+    ranked = followUp ? [...pool].sort(SORTS.reliability) : (await ctx.source.search({ ...f, positive: undefined, bestFirst: undefined }, POOL, 'reliability')).items;
     const [a, b] = ranked;
     intro = t.reliableTop(a.title, a.reliability, a.reviews);
     if (a.reliability === 0) intro = t.reliableNoData;
     else if (b) outro = [t.behind(b.title, a.reliability - b.reliability), sentence(t.topPro(a.title), [a.pros[0]])].filter(Boolean).join(' ');
   } else if (ASK_CHEAPEST(norm, tokens) || f.cheapFirst) {
-    ranked = followUp ? [...pool].sort((a, b) => a.price - b.price) : runSearch({ ...f, positive: undefined, bestFirst: undefined, cheapFirst: true });
+    ranked = followUp ? [...pool].sort((a, b) => a.price - b.price) : (await ctx.source.search({ ...f, positive: undefined, bestFirst: undefined, cheapFirst: true }, POOL)).items;
     const a = ranked[0];
     intro = t.cheapest(a.title, `${fmtAZN(a.price)}${t.unit(a.priceUnit)}`);
     outro = sentence(t.caution, [a.cons[0]]);
@@ -813,23 +926,20 @@ function answerCore(question: string, ctx: ChatContext, lang: QueryLang): ChatAn
 
   const top = ranked.slice(0, 3);
   const list = top.map((i, n) => line(t, i, n + 1)).join('\n');
-  let text = [intro, t.count(pool.length, top.length), list, outro].filter(Boolean).join('\n\n');
+  let text = [intro, t.count(found.total, top.length), list, outro].filter(Boolean).join('\n\n');
 
   let sources: ChatSource[] | undefined;
   if (ctx.deep) {
-    const reviews = pool.reduce((n, i) => n + i.reviews, 0);
     const scope = meta ? t.categoryName(meta.id) : t.allCategories;
     sources = [
-      { label: t.sourceListings(scope), count: pool.length },
-      { label: t.sourceReviews, count: reviews },
-      { label: t.sourceSpecs, count: pool.length * 3 },
+      { label: t.sourceListings(scope), count: found.total },
+      { label: t.sourceReviews, count: found.reviews },
+      { label: t.sourceSpecs, count: found.total * 3 },
     ];
-    const prices = pool.map((i) => i.price).sort((a, b) => a - b);
-    const median = prices[Math.floor(prices.length / 2)];
-    text += `\n\n${t.deep(pool.length, reviews, fmtAZN(median), fmtAZN(prices[0]), fmtAZN(prices[prices.length - 1]))}`;
+    text += `\n\n${t.deep(found.total, found.reviews, fmtAZN(found.medianPrice), fmtAZN(found.minPrice), fmtAZN(found.maxPrice))}`;
   }
 
-  return { text, items: top, pool: ranked.slice(0, 12), sources, lang };
+  return { text, items: top, pool: ranked.slice(0, POOL), sources, lang };
 }
 
 export function isDataCategory(id: CategoryId | null): id is DataCategoryId {

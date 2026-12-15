@@ -8,7 +8,9 @@ import { fetchMyQuota, rateAnswer, streamAI } from '../lib/aiClient';
 import type { AiErrorCode, AiQuota, AiStep } from '../lib/aiClient';
 import { chatLang } from '../lib/chatI18n';
 import { useOpenItem } from '../lib/itemContext';
+import { chatSearch } from '../lib/listingSource';
 import { answerQuestion, metaForItems } from '../lib/searchEngine';
+import type { ChatAnswer } from '../lib/searchEngine';
 import { backendConfigured } from '../lib/supabase';
 import { getLang, t } from '../lib/i18n';
 import type { CategoryId, ChatMessage, Item } from '../types';
@@ -234,7 +236,16 @@ export function ChatView({
     const prevQuestion = [...messagesRef.current].reverse().find((m) => m.role === 'user' && m.text !== text);
     // İlk sualın dili bilinmirsə, saytın seçilmiş dili götürülür
     const prevLang = prevQuestion ? chatLang(prevQuestion.text, getLang()) : getLang();
-    const rules = answerQuestion(text, { lastItems: lastItemsRef.current, category, deep: wasDeep, prevLang });
+    // Aşağıda gözləmə var: tarixçə və son elanlar sual göndərilən andakı kimi qalsın
+    const before = messagesRef.current;
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    setBusy({ step: 'searching', text: '', deep: wasDeep });
+    const rules: ChatAnswer = await answerQuestion(text, { lastItems: lastItemsRef.current, category, deep: wasDeep, prevLang, source: chatSearch }).catch(() => ({
+      text: t('Axtarış alınmadı. İnternet bağlantısını yoxlayıb yenidən cəhd edin.'),
+      items: [],
+    }));
+    if (!alive.current) return;
     const candidates = rules.pool ?? rules.items;
 
     // Baza qoşulmayıb (demo): cavabı daxili mühərrik yazır
@@ -248,11 +259,9 @@ export function ChatView({
     }
 
     // Tarixçə: uğursuz cavablar və təkrar göndərilən sualın özü çıxarılır
-    let history = messagesRef.current.filter((m) => !(m.role === 'assistant' && m.retry));
+    let history = before.filter((m) => !(m.role === 'assistant' && m.retry));
     if (retry && history.length && history[history.length - 1].role === 'user' && history[history.length - 1].text === text) history = history.slice(0, -1);
 
-    const ctrl = new AbortController();
-    abortRef.current = ctrl;
     setBusy({ step: 'thinking', text: '', deep: wasDeep });
 
     const result = await streamAI({

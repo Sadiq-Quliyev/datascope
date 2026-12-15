@@ -49,6 +49,7 @@ datascope-ai/
 ├─ supabase/upgrade-v11.sql       # saytın sahibini adminlikdən çıxarmaq olmaz
 ├─ supabase/upgrade-v12.sql       # AI söhbət: gündəlik limitlər, statistika, 👍/👎
 ├─ supabase/upgrade-v13.sql       # rədd edilmiş elanı düzəldib yenidən göndərmək
+├─ supabase/upgrade-v14.sql       # axtarış bazada: çox elan üçün
 ├─ scripts/sync-listings.ts       # elanları mənbə saytlarla avtomatik sinxronlaşdırır
 ├─ .github/workflows/             # sinxronizasiyanı hər 6 saatdan bir işə salır
 ├─ supabase/functions/ai-chat/    # Claude API: limit, bazada axtarış (tool use), söz-söz cavab (streaming)
@@ -257,6 +258,12 @@ Qurmaq üçün GitHub-da **Settings → Secrets and variables → Actions → Ne
 - `SUPABASE_SERVICE_ROLE_KEY`: eyni səhifədəki **service_role** açarı. Bu açar gizlidir, onu heç yerə yazmayın, yalnız buraya.
 
 Sonra **Actions → Elanları sinxronlaşdır → Run workflow** ilə dərhal yoxlaya bilərsiniz. Tezliyi faylındakı `cron` sətrində dəyişmək olar. Admin panelində toplanmış elana etdiyiniz əl dəyişiklikləri növbəti sinxronizasiyada mənbədəki məlumatla əvəz olunur.
+
+### Axtarış bazada (çox elan üçün)
+
+Supabase → **SQL Editor**: `upgrade-v13.sql`-dən sonra `supabase/upgrade-v14.sql` faylını işə salın. Bundan sonra axtarış, sıralama və saylar bazada hesablanır, sayt isə yalnız göstərdiyi elanları yükləyir (lokal sınaqda 100 000 elanla yoxlanılıb). Fayl işə salınmayıbsa, sayt köhnə qaydada, bütün elanları yükləyərək işləyir.
+
+Söz siyahısı, ballar və qiymət indeksi hər sinxronizasiyanın sonunda yenilənir. Əl ilə yeniləmək üçün SQL Editor-da: `select public.refresh_search_index(true);`
 
 ### Elan şəkilləri
 
